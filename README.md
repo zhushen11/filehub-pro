@@ -1,5 +1,8 @@
 # FileHub Pro v4 · 分层架构版
 
+**线上地址**：https://zhushen11.github.io/filehub-pro/ ｜ **仓库**：https://github.com/zhushen11/filehub-pro
+（GitHub Pages · main 分支根目录发布，已含 `.nojekyll`）
+
 原 `index.html` 是「一个文件装下全部」的单体页面：结构、样式、配置、数据访问、业务规则、视图渲染、定时任务混在 ~1550 行里，
 本次按**分层解耦**重写为 28 个模块，功能与界面保持一致，同时修掉了若干真实缺陷（详见同目录 `代码审查与重构说明.md`）。
 
