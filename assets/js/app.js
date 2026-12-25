@@ -32,6 +32,7 @@ import { initSettingsUI, renderSettings } from './ui/settingsUI.js';
 import { initIconCarousel } from './ui/iconCarousel.js';
 import { bindDismissals } from './ui/modal.js';
 import { toast } from './ui/toast.js';
+import { mountPet } from './pet/petUI.js';
 
 /* ================= 路由 ================= */
 function navigate(view) {
@@ -168,6 +169,7 @@ async function boot() {
   initNavAdminUI();
   initSettingsUI();
   initIconCarousel();
+  mountPet();
   bindDismissals(['auth-modal', 'add-user-modal', 'reset-modal', 'pass-modal', 'preview-modal']);
   bindAppEvents();
 

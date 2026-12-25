@@ -51,7 +51,18 @@ export const TIMING = {
 export const STORAGE_KEYS = {
   session: 'filehub_session_v4',
   visitor: 'fh_vid',
+  pet: 'filehub_pet_pos',
+  petHidden: 'filehub_pet_hidden',
   userBg: 'filehub_bg_' // + username
+};
+
+/* ---------- 桌宠 ---------- */
+export const PET = {
+  enabled: true,
+  talkHoldMs: 6000,      // 一句话停留时长
+  talkEveryMs: 75000,    // 待机主动搭话间隔
+  sleepAfterMs: 90000,   // 无交互多久进入睡眠
+  panelRefreshMs: 8000   // 面板打开时的刷新节奏
 };
 
 /* ---------- 文件类型 ---------- */

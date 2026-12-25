@@ -14,7 +14,9 @@
 index.html                     只留结构（骨架 + 第三方 CDN）
 assets/
 ├─ css/app.css                 表现层：纯视觉，不含业务状态
-├─ img/icon.png                图标（原来在 HTML 里内嵌了两份 base64，共 43KB）
+├─ css/pet.css                 桌宠样式（独立文件，删掉即整体下线）
+├─ img/icon.svg                图标（原来在 HTML 里内嵌了两份 base64，共 43KB）
+├─ img/pet/xiaoyu.webp         桌宠立绘（透明底，64KB）
 └─ js/
    ├─ config.js                ① 配置层：地址/常量/类型表/轮询节奏
    ├─ utils.js                 ② 工具层：格式化、转义、校验、异步控制
@@ -38,6 +40,10 @@ assets/
    │  ├─ navUI.js  authUI.js  filesUI.js  uploadUI.js
    │  ├─ dashboardUI.js  usersUI.js  navAdminUI.js
    │  ├─ settingsUI.js  iconCarousel.js  modal.js  toast.js
+   ├─ pet/                      ⑧ 桌宠（自带一套与 ui 同层的小分层）
+   │  ├─ petEngine.js           状态机：idle/talk/drag/sleep/alert（纯逻辑）
+   │  ├─ petAssistant.js        助理逻辑：聚合状态、生成台词、状态行
+   │  └─ petUI.js               视图：立绘、气泡、拖拽、三标签面板
    └─ app.js                   ⑦ 组装层：初始化、路由、事件编排、定时任务
 supabase/schema.sql            数据库结构与 RLS 加固参考（可选）
 ```
@@ -74,6 +80,35 @@ uploadUI (拖拽/选择)
 ```
 
 任何一层都可以被替换或单测：比如把 `fileRepo` 换成 mock，`fileService` 的流程照样能跑。
+
+---
+
+## 一之二、桌宠助手（dsh-pet 的网页版替身）
+
+原来的 dsh-pet 是 DSH 插件：宿主半边要开 Electron 窗口、通过本地桥接读 Harness 的任务状态，
+浏览器里那套界面同样靠桥接喂数据。**GitHub Pages 只有静态文件，没有进程也没有桥接**，
+所以插件整体搬不过来；这里做的是「替身版」——保留宠物的形态与动作，把要看的三样东西
+直接接到本站已有的 Supabase 数据上，不依赖任何本地进程。
+
+| 它替你看什么 | 数据来源 | 刷新方式 |
+|---|---|---|
+| 运行状态（连接/延迟/在线数/文件数/占用/运行时长/请求数） | `store.metrics` + `files` 表 + ping | 面板打开时 8s 轮询 |
+| 在线用户（谁在线、几个标签页、多久前活跃、哪个是我） | `presence` 表（2 分钟窗口，按用户名归并） | 同上 |
+| 实时运行日志 | `logs` 表 + Supabase Realtime 订阅 | 推送即时，无需轮询 |
+
+动作与互动：
+
+- **待机**：呼吸式上下浮动；90 秒无操作会变暗「睡着」，点一下醒来
+- **单击**：跳一下 + 说一句（回应内容取自当前状态）
+- **拖拽**：可拖到任意位置，位置记在 `localStorage`，刷新后原地待命
+- **双击 / 点气泡「看状态」**：打开面板，三个标签页切换
+- **出错时**：连接断开、日志出现 error/warn 会抖一下并主动播报
+- **移动端**：体积缩小，面板变成底部抽屉（全宽）
+- **收起**：面板底部「让它休息」可隐藏，右下角留一个小爪印召回
+
+关闭方式：`assets/js/config.js` 里 `PET.enabled = false`（整块下线），
+或删掉 `index.html` 里 `pet.css` 的 `<link>` 与 `app.js` 里的 `mountPet()`。
+调参同样在 `config.js` 的 `PET` 段：说话停留时长、主动搭话间隔、多久睡着、面板刷新节奏。
 
 ---
 

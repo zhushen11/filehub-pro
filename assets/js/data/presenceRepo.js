@@ -23,6 +23,19 @@ export async function pruneBefore(isoTime) {
   if (error) console.warn('[presenceRepo] 过期会话清理失败:', error.message);
 }
 
+/** 读取在线窗口内的会话明细（桌宠的“在线用户”列表用） */
+export async function list(cutoffIso) {
+  countRequest();
+  const { data, error } = await db
+    .from(TABLE)
+    .select('vid,username,last_active')
+    .gt('last_active', cutoffIso)
+    .order('last_active', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return data || [];
+}
+
 export async function count() {
   countRequest();
   const { count: total, error } = await db

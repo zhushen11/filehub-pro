@@ -64,6 +64,9 @@ function ensureVisitorId() {
   return visitorId;
 }
 
+/** 当前标签页的访客标识（在线名单里用来标出“我”） */
+export const currentVisitorId = () => ensureVisitorId();
+
 export async function touchPresence() {
   const username = state.session?.username || '游客';
   await presenceRepo.touch(ensureVisitorId(), username);

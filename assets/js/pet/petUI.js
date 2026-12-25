@@ -1,0 +1,407 @@
+/* ============================================================
+   pet/petUI.js · 桌宠视图层（唯一碰 DOM 的宠物模块）
+   ------------------------------------------------------------
+   职责：把 petEngine 的状态画出来、把 petAssistant 的快照
+   渲染成面板；自身不查数据库、不写业务状态。
+   交互：单击=戳一下  双击/点气泡=打开面板  拖拽=挪位置
+   ============================================================ */
+
+import { $, escapeHtml, formatTimestamp, formatClock } from '../utils.js';
+import { PET, STORAGE_KEYS } from '../config.js';
+import { on } from '../core/store.js';
+import { createPetEngine } from './petEngine.js';
+import { collect, smallTalk, pokeTalk, logTalk, statusRows } from './petAssistant.js';
+
+const PANEL_TABS = [
+  { id: 'status', label: '运行状态', icon: 'fa-heartbeat' },
+  { id: 'online', label: '在线用户', icon: 'fa-users' },
+  { id: 'logs', label: '实时日志', icon: 'fa-list-alt' }
+];
+
+const TYPE_TONE = { error: 'err', warn: 'warn', ok: 'ok', info: 'info' };
+
+let engine = null;
+let root = null;
+let panelEl = null;
+let bubbleEl = null;
+let petEl = null;
+let pawEl = null;
+
+let panelOpen = false;
+let activeTab = 'status';
+let snapshot = null;
+let refreshTimer = null;
+let talkTimer = null;
+let tickTimer = null;
+let dragState = null;
+let lastLogKey = '';
+let autoScroll = true;
+
+/* ---------------- 位置 ---------------- */
+function loadPos() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.pet);
+    if (!raw) return null;
+    const pos = JSON.parse(raw);
+    if (typeof pos.x === 'number' && typeof pos.y === 'number') return pos;
+  } catch {
+    /* 忽略损坏的本地记录 */
+  }
+  return null;
+}
+
+function savePos(pos) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.pet, JSON.stringify(pos));
+  } catch {
+    /* 隐私模式下写不进去也不影响使用 */
+  }
+}
+
+function clampPos(x, y) {
+  const size = petEl ? petEl.offsetWidth : 120;
+  const maxX = window.innerWidth - size - 8;
+  const maxY = window.innerHeight - (petEl ? petEl.offsetHeight : 160) - 8;
+  return { x: Math.min(Math.max(8, x), Math.max(8, maxX)), y: Math.min(Math.max(8, y), Math.max(8, maxY)) };
+}
+
+function applyPos(pos) {
+  root.style.left = pos.x + 'px';
+  root.style.top = pos.y + 'px';
+  root.style.right = 'auto';
+  root.style.bottom = 'auto';
+}
+
+/* ---------------- 气泡 ---------------- */
+function showBubble(text) {
+  if (!bubbleEl) return;
+  if (!text) {
+    bubbleEl.classList.remove('is-on');
+    return;
+  }
+  bubbleEl.innerHTML =
+    `<span class="pet-bubble-text">${escapeHtml(text)}</span>` +
+    `<button class="pet-bubble-link" data-pet="panel" type="button">看状态</button>`;
+  bubbleEl.classList.add('is-on');
+}
+
+/* ---------------- 面板 ---------------- */
+function panelShell() {
+  return `
+    <div class="pet-panel-mask" data-pet="close"></div>
+    <section class="pet-panel" role="dialog" aria-label="桌宠助手">
+      <header class="pet-panel-head">
+        <div class="pet-panel-title"><i class="fa fa-paw"></i> 小鱼的助手</div>
+        <div class="pet-panel-actions">
+          <button class="pet-icon-btn" data-pet="refresh" title="刷新"><i class="fa fa-refresh"></i></button>
+          <button class="pet-icon-btn" data-pet="close" title="关闭"><i class="fa fa-times"></i></button>
+        </div>
+      </header>
+      <nav class="pet-tabs">
+        ${PANEL_TABS.map(
+          (t) =>
+            `<button class="pet-tab${t.id === activeTab ? ' is-active' : ''}" data-pet="tab" data-tab="${t.id}" type="button">
+               <i class="fa ${t.icon}"></i><span>${t.label}</span>
+             </button>`
+        ).join('')}
+      </nav>
+      <div class="pet-panel-body" id="pet-panel-body">
+        <div class="pet-loading"><i class="fa fa-spinner fa-spin"></i> 正在读取…</div>
+      </div>
+      <footer class="pet-panel-foot">
+        <span>数据来源：Supabase · 实时订阅</span>
+        <button class="pet-text-btn" data-pet="hide" type="button">让它休息</button>
+      </footer>
+    </section>`;
+}
+
+function renderPanel() {
+  const body = $('#pet-panel-body');
+  if (!body || !snapshot) return;
+
+  if (activeTab === 'status') {
+    body.innerHTML = `
+      <div class="pet-status-hero ${snapshot.ready ? 'is-ok' : 'is-err'}">
+        <div class="pet-hero-dot"></div>
+        <div>
+          <div class="pet-hero-title">${escapeHtml(snapshot.status)}</div>
+          <div class="pet-hero-sub">延迟 ${snapshot.latency}ms · 已运行 ${formatDurationShort(snapshot.uptimeMs)}</div>
+        </div>
+      </div>
+      <ul class="pet-kv">
+        ${statusRows(snapshot)
+          .map(
+            (row) => `<li><span>${escapeHtml(row.label)}</span>
+              <b class="${row.tone ? 'tone-' + row.tone : ''}">${escapeHtml(row.value)}</b></li>`
+          )
+          .join('')}
+      </ul>`;
+    return;
+  }
+
+  if (activeTab === 'online') {
+    const list = snapshot.online;
+    body.innerHTML = list.length
+      ? `<ul class="pet-online">${list
+          .map(
+            (u) => `<li>
+              <span class="pet-dot"></span>
+              <span class="pet-online-name">${escapeHtml(u.username)}${u.self ? '<em>我</em>' : ''}</span>
+              <span class="pet-online-meta">${u.sessions > 1 ? u.sessions + ' 个标签页 · ' : ''}${agoText(u.lastActive)}</span>
+            </li>`
+          )
+          .join('')}</ul>`
+      : `<div class="pet-empty"><i class="fa fa-user-o"></i> 暂无其他在线用户</div>`;
+    return;
+  }
+
+  const logs = snapshot.logs.slice(-40).reverse();
+  body.innerHTML = `
+    <div class="pet-log-bar">
+      <span>最近 ${logs.length} 条</span>
+      <label class="pet-switch"><input type="checkbox" data-pet="autoscroll" ${autoScroll ? 'checked' : ''}> 自动滚到最新</label>
+    </div>
+    ${
+      logs.length
+        ? `<ul class="pet-logs">${logs
+            .map(
+              (l) => `<li class="tone-${TYPE_TONE[l.type] || 'info'}">
+                <span class="pet-log-time">${escapeHtml(l.t || formatClock())}</span>
+                <span class="pet-log-msg">${escapeHtml(l.msg)}</span>
+              </li>`
+            )
+            .join('')}</ul>`
+        : `<div class="pet-empty"><i class="fa fa-list-alt"></i> 还没有日志</div>`
+    }`;
+}
+
+function formatDurationShort(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  if (h) return `${h} 小时 ${m} 分`;
+  if (m) return `${m} 分 ${total % 60} 秒`;
+  return `${total} 秒`;
+}
+
+function agoText(ts) {
+  const diff = Math.max(0, Date.now() - (ts || 0));
+  const s = Math.floor(diff / 1000);
+  if (s < 60) return `${s} 秒前活跃`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} 分钟前活跃`;
+  return formatTimestamp(new Date(ts).toISOString());
+}
+
+/* ---------------- 数据刷新 ---------------- */
+async function refresh(showSpinner = false) {
+  if (showSpinner) {
+    const body = $('#pet-panel-body');
+    if (body) body.innerHTML = `<div class="pet-loading"><i class="fa fa-spinner fa-spin"></i> 正在读取…</div>`;
+  }
+  try {
+    snapshot = await collect();
+  } catch (err) {
+    console.warn('[petUI] 快照读取失败:', err.message);
+    return;
+  }
+  if (panelOpen) renderPanel();
+  updateBadge();
+}
+
+function updateBadge() {
+  const badge = $('.pet-badge', root);
+  if (!badge || !snapshot) return;
+  badge.textContent = snapshot.onlineCount > 0 ? String(snapshot.onlineCount) : '';
+  badge.classList.toggle('is-off', snapshot.onlineCount === 0);
+}
+
+/* ---------------- 开关面板 ---------------- */
+function openPanel() {
+  if (!panelEl) return;
+  panelOpen = true;
+  panelEl.classList.add('is-open');
+  renderPanel();
+  refresh(true);
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => refresh(false), PET.panelRefreshMs);
+}
+
+function closePanel() {
+  if (!panelEl) return;
+  panelOpen = false;
+  panelEl.classList.remove('is-open');
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+}
+
+/* ---------------- 拖拽 ---------------- */
+function bindDrag() {
+  petEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    const rect = root.getBoundingClientRect();
+    dragState = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originLeft: rect.left,
+      originTop: rect.top,
+      moved: false
+    };
+    petEl.setPointerCapture?.(event.pointerId);
+    root.classList.add('is-dragging');
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (!dragState) return;
+    const dx = event.clientX - dragState.startX;
+    const dy = event.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) > 5) {
+      dragState.moved = true;
+      engine.dragStart();
+      showBubble(null);
+    }
+    if (!dragState.moved) return;
+    const pos = clampPos(dragState.originLeft + dx, dragState.originTop + dy);
+    applyPos(pos);
+    dragState.pos = pos;
+    const tilt = Math.max(-10, Math.min(10, dx / 12));
+    root.style.setProperty('--pet-tilt', tilt + 'deg');
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!dragState) return;
+    const moved = dragState.moved;
+    const pos = dragState.pos;
+    dragState = null;
+    root.classList.remove('is-dragging');
+    root.style.setProperty('--pet-tilt', '0deg');
+    if (!moved) {
+      engine.poke();
+      if (snapshot) engine.say(pokeTalk(snapshot), 4500);
+      return;
+    }
+    engine.dragEnd();
+    if (pos) savePos(pos);
+  });
+}
+
+/* ---------------- 挂载 ---------------- */
+export function mountPet() {
+  root = $('#pet-root');
+  if (!root || !PET.enabled) return;
+
+  root.innerHTML = `
+    <div class="pet-bubble" id="pet-bubble"></div>
+    <button class="pet-body" id="pet-body" type="button" aria-label="桌宠小鱼">
+      <span class="pet-badge"></span>
+      <img class="pet-img" src="assets/img/pet/xiaoyu.webp" alt="" draggable="false">
+      <span class="pet-shadow"></span>
+    </button>
+    <button class="pet-paw" id="pet-paw" type="button" title="召回桌宠"><i class="fa fa-paw"></i></button>
+    <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
+
+  petEl = $('#pet-body');
+  bubbleEl = $('#pet-bubble');
+  pawEl = $('#pet-paw');
+  panelEl = $('#pet-panel-wrap');
+
+  engine = createPetEngine({ sleepAfterMs: PET.sleepAfterMs });
+
+  const stored = loadPos();
+  applyPos(stored || { x: window.innerWidth - 150, y: window.innerHeight - 260 });
+  if (!stored) {
+    setTimeout(() => {
+      const pos = clampPos(window.innerWidth - (petEl.offsetWidth || 120) - 24, window.innerHeight - (petEl.offsetHeight || 160) - 24);
+      applyPos(pos);
+    }, 0);
+  }
+
+  engine.on(({ type, state }) => {
+    root.dataset.mode = state.mode;
+    root.dataset.mood = state.mood;
+    if (type === 'speech') showBubble(state.speech);
+  });
+
+  bindDrag();
+
+  petEl.addEventListener('dblclick', openPanel);
+
+  root.addEventListener('click', (event) => {
+    const el = event.target.closest('[data-pet]');
+    if (!el) return;
+    const action = el.dataset.pet;
+    if (action === 'panel') openPanel();
+    else if (action === 'close') closePanel();
+    else if (action === 'refresh') refresh(true);
+    else if (action === 'hide') hidePet();
+    else if (action === 'tab' && el.dataset.tab) {
+      activeTab = el.dataset.tab;
+      root.querySelectorAll('.pet-tab').forEach((btn) => btn.classList.toggle('is-active', btn === el));
+      renderPanel();
+    }
+  });
+
+  root.addEventListener('change', (event) => {
+    if (event.target.matches('[data-pet="autoscroll"]')) autoScroll = event.target.checked;
+  });
+
+  pawEl.addEventListener('click', showPet);
+
+  /* 事件订阅：状态变化 → 说话/提醒 */
+  on('logs:changed', (logs) => {
+    const last = logs[logs.length - 1];
+    if (!last) return;
+    const key = `${last.t || ''}|${last.msg}`;
+    if (key === lastLogKey) return;
+    lastLogKey = key;
+    if (panelOpen && activeTab === 'logs') renderPanel();
+    const line = logTalk(last);
+    if (line && last.type !== 'info') engine.alert(line);
+    else if (line) engine.say(line, 4000);
+  });
+
+  on('metrics:changed', (metrics) => {
+    root.dataset.online = metrics.ready ? '1' : '0';
+    if (!metrics.ready && snapshot?.ready) engine.alert('数据库连不上了，我去看看');
+  });
+
+  on('files:changed', () => {
+    if (panelOpen) refresh(false);
+  });
+
+  /* 定时：待机闲聊 + 睡眠判定 + 面板数据兜底刷新 */
+  tickTimer = setInterval(() => engine.tick(), 15000);
+  talkTimer = setInterval(async () => {
+    if (panelOpen || document.hidden || engine.state.speech) return;
+    if (!snapshot) await refresh(false);
+    engine.say(smallTalk(snapshot), PET.talkHoldMs);
+  }, PET.talkEveryMs);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) showBubble(null);
+  });
+
+  if (isPetHidden()) root.classList.add('is-hidden');
+
+  refresh(false);
+  setTimeout(() => {
+    if (!engine.state.speech) engine.say('我是小鱼，点我右下角看运行状态～', 6000);
+  }, 1200);
+}
+
+function hidePet() {
+  closePanel();
+  localStorage.setItem(STORAGE_KEYS.petHidden, '1');
+  root.classList.add('is-hidden');
+}
+
+function showPet() {
+  localStorage.removeItem(STORAGE_KEYS.petHidden);
+  root.classList.remove('is-hidden');
+  engine.wake();
+  engine.say('我回来啦', 3000);
+}
+
+export function isPetHidden() {
+  return localStorage.getItem(STORAGE_KEYS.petHidden) === '1';
+}
