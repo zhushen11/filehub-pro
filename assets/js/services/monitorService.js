@@ -1,0 +1,83 @@
+/* ============================================================
+   services/monitorService.js · 运行指标
+   ------------------------------------------------------------
+   只做"测量"，不画图：
+   - 接口延迟（ping）
+   - 在线会话（presence）
+   - 采样序列（交给 UI 画折线）
+   ============================================================ */
+
+import * as userRepo from '../data/userRepo.js';
+import * as presenceRepo from '../data/presenceRepo.js';
+import { state, patchMetrics } from '../core/store.js';
+import { withTimeout } from '../utils.js';
+import { LIMITS, TIMING, STORAGE_KEYS } from '../config.js';
+
+const SERIES_LENGTH = 20;
+const latencySeries = [];
+const availabilitySeries = [];
+let visitorId = '';
+
+/* ---------- 延迟探测 ---------- */
+export async function ping() {
+  const started = performance.now();
+  let ready = false;
+  let status = '无法连接';
+
+  try {
+    await withTimeout(userRepo.ping(), TIMING.requestTimeout, '连接超时');
+    ready = true;
+    status = '已连接';
+  } catch (err) {
+    ready = false;
+    status = err.message === '连接超时' ? '连接超时（离线模式）' : '数据库错误';
+  }
+
+  const latency = Math.round(performance.now() - started);
+  pushSample(latency, ready);
+  patchMetrics({ latency, ready, status });
+  return { latency, ready, status };
+}
+
+function pushSample(latency, ready) {
+  latencySeries.push(latency);
+  availabilitySeries.push(ready ? 100 : 0);
+  if (latencySeries.length > SERIES_LENGTH) latencySeries.shift();
+  if (availabilitySeries.length > SERIES_LENGTH) availabilitySeries.shift();
+}
+
+export const latencyData = () => latencySeries.slice();
+export const availabilityData = () => availabilitySeries.slice();
+
+/* ---------- 在线会话 ---------- */
+function ensureVisitorId() {
+  if (visitorId) return visitorId;
+  try {
+    visitorId = sessionStorage.getItem(STORAGE_KEYS.visitor) || '';
+    if (!visitorId) {
+      visitorId = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      sessionStorage.setItem(STORAGE_KEYS.visitor, visitorId);
+    }
+  } catch {
+    visitorId = 'v' + Date.now().toString(36);
+  }
+  return visitorId;
+}
+
+export async function touchPresence() {
+  const username = state.session?.username || '游客';
+  await presenceRepo.touch(ensureVisitorId(), username);
+}
+
+export async function refreshOnline() {
+  const cutoff = new Date(Date.now() - LIMITS.presenceTtlMs).toISOString();
+  await presenceRepo.pruneBefore(cutoff);
+  const online = await presenceRepo.count();
+  patchMetrics({ online });
+  return online;
+}
+
+/* ---------- 会话指标 ---------- */
+export function markSynced() {
+  patchMetrics({ lastSyncAt: Date.now() });
+}

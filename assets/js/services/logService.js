@@ -1,0 +1,104 @@
+/* ============================================================
+   services/logService.js · 运行日志
+   ------------------------------------------------------------
+   三种来源合并到同一个缓冲区：
+   1. 本机操作（写库 + 本地立即显示）
+   2. 拉取最近 N 条（首次进入仪表盘）
+   3. Realtime 订阅（其他访客的操作）
+   为避免"自己写的日志被自己订阅回声"，做了短时间去重。
+   ============================================================ */
+
+import * as logRepo from '../data/logRepo.js';
+import { state, setLogs } from '../core/store.js';
+import { LIMITS } from '../config.js';
+
+let dedupe = new Map(); // key -> 过期时间戳
+let unsubscribe = null;
+
+function nowClock() {
+  return new Date().toLocaleTimeString();
+}
+
+function keyOf(username, msg) {
+  return `${username || ''}|${msg}`;
+}
+
+function markPending(username, msg) {
+  dedupe.set(keyOf(username, msg), Date.now() + 8000);
+  if (dedupe.size > 200) {
+    const cutoff = Date.now();
+    for (const [k, v] of dedupe) if (v < cutoff) dedupe.delete(k);
+  }
+}
+
+function consumePending(username, msg) {
+  const k = keyOf(username, msg);
+  const until = dedupe.get(k);
+  if (until && until > Date.now()) {
+    dedupe.delete(k);
+    return true;
+  }
+  return false;
+}
+
+function pushLocal(entry) {
+  const next = [...state.logs, entry];
+  if (next.length > LIMITS.logBuffer) next.splice(0, next.length - LIMITS.logBuffer);
+  setLogs(next);
+}
+
+/* ---------- 对外：写日志 ---------- */
+export async function add(msg, type = 'info') {
+  const username = state.session?.username || '游客';
+  pushLocal({ t: nowClock(), msg: `[${username}] ${msg}`, type });
+  markPending(username, msg);
+  try {
+    await logRepo.append({ msg, type, username });
+  } catch (err) {
+    console.warn('[logService] 日志落库失败:', err.message);
+  }
+}
+
+/* ---------- 对外：拉取历史 ---------- */
+export async function pull() {
+  try {
+    const rows = await logRepo.recent(60);
+    if (!rows.length) return;
+    dedupe.clear();
+    setLogs(
+      rows.map((r) => ({
+        t: (r.created_at || '').slice(11, 19),
+        msg: (r.username ? `[${r.username}] ` : '') + r.msg,
+        type: r.type || 'info'
+      }))
+    );
+  } catch (err) {
+    console.warn('[logService] 日志拉取失败:', err.message);
+  }
+}
+
+/* ---------- 对外：订阅 ---------- */
+export function subscribeRealtime() {
+  if (unsubscribe) return unsubscribe;
+  unsubscribe = logRepo.subscribe((row) => {
+    if (!row) return;
+    if (consumePending(row.username, row.msg)) return; // 自己刚写入的那条，忽略回声
+    pushLocal({
+      t: row.created_at ? new Date(row.created_at).toLocaleTimeString() : nowClock(),
+      msg: `[${row.username || '游客'}] ${row.msg}`,
+      type: row.type || 'info'
+    });
+  });
+  return unsubscribe;
+}
+
+/* ---------- 定时清理 ---------- */
+export async function purgeIfAllowed() {
+  try {
+    await logRepo.purge();
+    setLogs([]);
+    await add('已自动清除实时日志内容', 'sys');
+  } catch (err) {
+    console.warn('[logService] 自动清理失败:', err.message);
+  }
+}

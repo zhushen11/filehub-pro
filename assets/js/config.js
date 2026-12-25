@@ -1,0 +1,102 @@
+/* ============================================================
+   config.js · 配置层（最内层，无任何依赖）
+   ------------------------------------------------------------
+   所有"魔法数字"、外部地址、类型表都集中在这里，
+   上层模块只引用常量，不再散落硬编码。
+   ============================================================ */
+
+export const APP = {
+  name: 'FileHub Pro',
+  version: '4.0.0',
+  build: '2025-12'
+};
+
+/* ---------- Supabase ---------- */
+export const SUPABASE = {
+  url: 'https://gykqzvmjohilsxzopdwe.supabase.co',
+  // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/schema.sql）
+  key: 'sb_publishable_4SuKagnYKc8bwCGo_FbzWg_UwMivbEB',
+  tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence' },
+  buckets: { files: 'files', icons: 'avatars' },
+  iconFolder: 'pics'
+};
+
+/* ---------- 业务限制 ---------- */
+export const LIMITS = {
+  maxFileSize: 500 * 1024 * 1024,       // 单文件上限
+  directDownload: 50 * 1024 * 1024,     // 超过则改用新窗口直链
+  maxBgSize: 15 * 1024 * 1024,          // 背景图原始大小上限
+  bgMaxWidth: 1920,                     // 背景图压缩后最大宽度
+  bgSkipBytes: 300 * 1024,              // 小于此体积且宽度达标则不重编码
+  textPreviewBytes: 1024 * 1024,        // 文本在线预览上限
+  textPreviewChars: 50000,              // 文本预览截断字符数
+  storageQuota: 1024 * 1024 * 1024,     // 仪表盘按 1GB 估算占用
+  logBuffer: 120,                       // 前端日志环形缓冲
+  presenceTtlMs: 2 * 60 * 1000          // 在线判定窗口
+};
+
+/* ---------- 轮询节奏（集中调优，避免定时器风暴） ---------- */
+export const TIMING = {
+  sync: 15000,        // 全量同步
+  ping: 5000,         // 延迟探测（仅仪表盘可见时）
+  uptime: 1000,       // 运行时长
+  chart: 5000,        // 图表采样
+  presence: 30000,    // 在线心跳
+  iconRotate: 60000,  // 图标轮换
+  iconRefresh: 5 * 60 * 1000,
+  logPurge: 30 * 60 * 1000,
+  requestTimeout: 8000
+};
+
+export const STORAGE_KEYS = {
+  session: 'filehub_session_v4',
+  visitor: 'fh_vid',
+  userBg: 'filehub_bg_' // + username
+};
+
+/* ---------- 文件类型 ---------- */
+export const TYPE_EXT = {
+  image: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico'],
+  video: ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'm4v'],
+  text: ['txt', 'md', 'csv', 'json', 'log', 'html', 'css', 'js', 'xml'],
+  doc: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
+};
+
+export const TYPE_ICON = {
+  image: 'fa-file-image-o',
+  video: 'fa-file-video-o',
+  text: 'fa-file-text-o',
+  doc: 'fa-file-text-o',
+  other: 'fa-file-o'
+};
+
+export const TYPE_COLOR = {
+  image: 'text-sky-400',
+  video: 'text-violet-400',
+  text: 'text-emerald-400',
+  doc: 'text-orange-400',
+  other: 'text-slate-400'
+};
+
+export const TYPE_LABEL = {
+  image: '图片', video: '视频', text: '文本', doc: '文档', other: '其他'
+};
+
+/* ---------- 角色 ---------- */
+export const ROLE = { SUPER: 'super', ADMIN: 'admin', USER: 'user' };
+
+/* ---------- 视图 ---------- */
+export const VIEWS = ['files', 'dashboard', 'admin', 'users', 'navs', 'settings'];
+
+/* ---------- 背景预设 ---------- */
+export const PRESET_BGS = [
+  { name: '深邃蓝紫', css: 'linear-gradient(135deg,#0f172a,#1e1b4b 50%,#312e81)' },
+  { name: '暗夜紫', css: 'linear-gradient(135deg,#0b0f1a,#2e1065 55%,#4c1d95)' },
+  { name: '青绿森林', css: 'linear-gradient(135deg,#0f172a,#064e3b 55%,#065f46)' },
+  { name: '暗红晚霞', css: 'linear-gradient(135deg,#1c1917,#7f1d1d 55%,#9f1239)' },
+  { name: '深海蓝', css: 'linear-gradient(135deg,#082f49,#1e3a8a 55%,#155e75)' },
+  { name: '石墨灰', css: 'linear-gradient(135deg,#111827,#1f2937 50%,#334155)' }
+];
+
+/* ---------- 内置导航（如需硬编码入口，往这里追加） ---------- */
+export const NAV_PRESET = [];

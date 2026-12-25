@@ -1,0 +1,205 @@
+/* ============================================================
+   app.js · 组装层 / 应用入口
+   ------------------------------------------------------------
+   这是唯一的"知道所有模块"的地方：
+   - 初始化各层
+   - 路由（视图切换）
+   - 事件编排（登录/登出/设置变化 → 界面如何响应）
+   - 定时任务（同步、心跳、日志清理）
+   依赖方向：app → ui → services → data → config
+   ============================================================ */
+
+import { $, $$ } from './utils.js';
+import { state, on, setView } from './core/store.js';
+import { VIEWS, TIMING, APP } from './config.js';
+
+import { restoreSession, reconcileSession } from './services/authService.js';
+import * as userService from './services/userService.js';
+import * as fileService from './services/fileService.js';
+import * as settingsService from './services/settingsService.js';
+import * as logService from './services/logService.js';
+import * as monitorService from './services/monitorService.js';
+import { canAccessView } from './services/permission.js';
+
+import { renderNav, markActiveView } from './ui/navUI.js';
+import { initAuthUI } from './ui/authUI.js';
+import { initFilesUI, renderFiles, updateStats } from './ui/filesUI.js';
+import { initUploadUI } from './ui/uploadUI.js';
+import { initDashboardUI, renderDashboard, tickUptime } from './ui/dashboardUI.js';
+import { initUsersUI, renderUsers } from './ui/usersUI.js';
+import { initNavAdminUI, renderNavList } from './ui/navAdminUI.js';
+import { initSettingsUI, renderSettings } from './ui/settingsUI.js';
+import { initIconCarousel } from './ui/iconCarousel.js';
+import { bindDismissals } from './ui/modal.js';
+import { toast } from './ui/toast.js';
+
+/* ================= 路由 ================= */
+function navigate(view) {
+  const target = VIEWS.includes(view) ? view : 'files';
+
+  if (!canAccessView(target, state.session)) {
+    toast(target === 'navs' ? '无权限：仅超级管理员可访问' : '请先登录后再使用该功能', 'warn');
+    if (target !== 'files') return navigate('files');
+    return;
+  }
+
+  VIEWS.forEach((name) => {
+    const el = $(`#view-${name}`);
+    if (el) el.classList.toggle('hidden', name !== target);
+  });
+
+  setView(target);
+  markActiveView(target);
+
+  switch (target) {
+    case 'files':
+      renderFiles();
+      updateStats();
+      break;
+    case 'dashboard':
+      renderDashboard();
+      monitorService.ping().catch(() => {});
+      monitorService.refreshOnline().catch(() => {});
+      break;
+    case 'users':
+      renderUsers();
+      break;
+    case 'navs':
+      renderNavList();
+      break;
+    case 'settings':
+      renderSettings();
+      break;
+    default:
+      break;
+  }
+}
+
+function bindRouter() {
+  $$('.nav-item[data-view]').forEach((el) => {
+    el.addEventListener('click', () => navigate(el.dataset.view));
+  });
+  $('#btn-user-menu').addEventListener('click', () => navigate('settings'));
+}
+
+/* ================= 数据同步 ================= */
+async function loadAll() {
+  await Promise.all([
+    userService.refreshUsers(),
+    fileService.refreshFiles(),
+    settingsService.refreshSettings()
+  ]);
+  reconcileSession(state.users);
+  monitorService.markSynced();
+}
+
+let syncing = false;
+
+async function sync() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    await loadAll();
+    if (!state.logs.length) await logService.pull();
+    if (state.ui.view === 'dashboard') await monitorService.refreshOnline();
+  } catch (err) {
+    console.warn('[app] 同步失败:', err.message);
+  } finally {
+    syncing = false;
+  }
+}
+
+/* ================= 定时任务 ================= */
+function startTimers() {
+  setInterval(sync, TIMING.sync);
+
+  setInterval(() => {
+    if (state.ui.view === 'dashboard') tickUptime();
+  }, TIMING.uptime);
+
+  setInterval(() => {
+    if (state.ui.view === 'dashboard') monitorService.ping().catch(() => {});
+  }, TIMING.ping);
+
+  setInterval(() => {
+    monitorService.touchPresence().catch(() => {});
+  }, TIMING.presence);
+
+  setInterval(() => {
+    logService.purgeIfAllowed();
+  }, TIMING.logPurge);
+}
+
+/* ================= 事件编排 ================= */
+function bindAppEvents() {
+  on('session:changed', () => {
+    renderNav();
+    settingsService.applyBackground();
+  });
+
+  on('settings:changed', renderNav);
+
+  on('auth:login', () => {
+    navigate('dashboard');
+    sync();
+  });
+
+  on('auth:register', () => {
+    navigate('dashboard');
+    sync();
+  });
+
+  on('auth:logout', () => {
+    toast('已退出登录', 'info');
+    navigate('files');
+  });
+
+  on('auth:password-changed', () => toast('密码已更新', 'ok'));
+}
+
+/* ================= 启动 ================= */
+async function boot() {
+  bindRouter();
+  initAuthUI();
+  initFilesUI();
+  initUploadUI();
+  initDashboardUI();
+  initUsersUI();
+  initNavAdminUI();
+  initSettingsUI();
+  initIconCarousel();
+  bindDismissals(['auth-modal', 'add-user-modal', 'reset-modal', 'pass-modal', 'preview-modal']);
+  bindAppEvents();
+
+  restoreSession();
+  renderNav();
+  settingsService.applyBackground();
+  navigate('files');
+
+  try {
+    await loadAll();
+    await logService.pull();
+    logService.subscribeRealtime();
+    await monitorService.ping();
+    monitorService.touchPresence().catch(() => {});
+    renderNav();
+    settingsService.applyBackground();
+    if (state.ui.view === 'files') {
+      renderFiles();
+      updateStats();
+    }
+  } catch (err) {
+    console.error('[app] 初始化失败:', err);
+    toast('初始化失败：' + err.message, 'err', 5000);
+  }
+
+  startTimers();
+  window.__FILEHUB_BOOTED__ = true;
+  console.info(`${APP.name} v${APP.version} 已启动 · 目标 ${TIMING.sync}ms 同步一次`);
+}
+
+window.addEventListener('unhandledrejection', (event) => {
+  console.warn('[app] 未处理的 Promise 异常:', event.reason?.message || event.reason);
+});
+
+boot();
