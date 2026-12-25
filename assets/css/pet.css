@@ -57,6 +57,43 @@
   -webkit-user-drag: none;
   user-select: none;
   pointer-events: none;
+  transition: opacity 0.12s linear;
+}
+
+/* 逐帧舞蹈层：8 帧雪碧图，默认隐藏，跳舞时用 steps 播放 */
+.pet-sprite {
+  position: absolute;
+  inset: 0;
+  background-image: url('../img/pet/dance.webp');
+  background-repeat: no-repeat;
+  background-size: 800% 100%;
+  background-position-x: 0%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s linear;
+}
+
+#pet-root[data-mode='dance'] .pet-sprite {
+  opacity: 1;
+  animation: petDanceFrames 0.76s steps(7, jump-none) infinite;
+}
+
+#pet-root[data-mode='dance'] .pet-img {
+  opacity: 0;
+}
+
+#pet-root[data-mode='dance'] .pet-body {
+  animation: petDanceBounce 0.38s ease-in-out infinite alternate;
+}
+
+@keyframes petDanceFrames {
+  from { background-position-x: 0%; }
+  to { background-position-x: 100%; }
+}
+
+@keyframes petDanceBounce {
+  from { transform: translateY(0) rotate(calc(var(--pet-tilt) - 1.5deg)); }
+  to { transform: translateY(-4px) rotate(calc(var(--pet-tilt) + 1.5deg)); }
 }
 
 .pet-shadow {
@@ -165,9 +202,14 @@
   pointer-events: auto;
 }
 
-.pet-bubble-link {
-  display: block;
+.pet-bubble-acts {
+  display: flex;
+  gap: 6px;
   margin-top: 6px;
+}
+
+.pet-bubble-link {
+  margin-top: 0;
   padding: 3px 8px;
   border: 0;
   border-radius: 8px;
@@ -179,6 +221,16 @@
 
 .pet-bubble-link:hover {
   background: #6366f1;
+}
+
+.pet-bubble-link.is-ghost {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.pet-bubble-link.is-ghost:hover {
+  background: rgba(148, 163, 184, 0.32);
+  color: #fff;
 }
 
 /* ---------------- 召回按钮 ---------------- */
@@ -335,6 +387,11 @@
   border-top: 1px solid rgba(148, 163, 184, 0.14);
   font-size: 11px;
   color: #64748b;
+}
+
+.pet-foot-actions {
+  display: flex;
+  gap: 10px;
 }
 
 .pet-text-btn {

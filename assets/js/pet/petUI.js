@@ -81,7 +81,10 @@ function showBubble(text) {
   }
   bubbleEl.innerHTML =
     `<span class="pet-bubble-text">${escapeHtml(text)}</span>` +
-    `<button class="pet-bubble-link" data-pet="panel" type="button">看状态</button>`;
+    `<span class="pet-bubble-acts">
+       <button class="pet-bubble-link" data-pet="panel" type="button">看状态</button>
+       <button class="pet-bubble-link is-ghost" data-pet="dance" type="button">跳舞</button>
+     </span>`;
   bubbleEl.classList.add('is-on');
 }
 
@@ -110,7 +113,10 @@ function panelShell() {
       </div>
       <footer class="pet-panel-foot">
         <span>数据来源：Supabase · 实时订阅</span>
-        <button class="pet-text-btn" data-pet="hide" type="button">让它休息</button>
+        <span class="pet-foot-actions">
+          <button class="pet-text-btn" data-pet="dance" type="button">跳个舞</button>
+          <button class="pet-text-btn" data-pet="hide" type="button">让它休息</button>
+        </span>
       </footer>
     </section>`;
 }
@@ -249,6 +255,12 @@ function bindDrag() {
     };
     petEl.setPointerCapture?.(event.pointerId);
     root.classList.add('is-dragging');
+    dragState.holdTimer = setTimeout(() => {
+      if (dragState && !dragState.moved) {
+        dragState.holdFired = true;
+        engine.dance('看我的！');
+      }
+    }, 650);
   });
 
   window.addEventListener('pointermove', (event) => {
@@ -270,11 +282,14 @@ function bindDrag() {
 
   window.addEventListener('pointerup', () => {
     if (!dragState) return;
+    if (dragState.holdTimer) clearTimeout(dragState.holdTimer);
     const moved = dragState.moved;
+    const held = dragState.holdFired;
     const pos = dragState.pos;
     dragState = null;
     root.classList.remove('is-dragging');
     root.style.setProperty('--pet-tilt', '0deg');
+    if (!moved && held) return;
     if (!moved) {
       engine.poke();
       if (snapshot) engine.say(pokeTalk(snapshot), 4500);
@@ -295,6 +310,7 @@ export function mountPet() {
     <button class="pet-body" id="pet-body" type="button" aria-label="桌宠小鱼">
       <span class="pet-badge"></span>
       <img class="pet-img" src="assets/img/pet/xiaoyu.webp" alt="" draggable="false">
+      <span class="pet-sprite" aria-hidden="true"></span>
       <span class="pet-shadow"></span>
     </button>
     <button class="pet-paw" id="pet-paw" type="button" title="召回桌宠"><i class="fa fa-paw"></i></button>
@@ -331,6 +347,7 @@ export function mountPet() {
     if (!el) return;
     const action = el.dataset.pet;
     if (action === 'panel') openPanel();
+    else if (action === 'dance') engine.dance('看我的！');
     else if (action === 'close') closePanel();
     else if (action === 'refresh') refresh(true);
     else if (action === 'hide') hidePet();
@@ -374,6 +391,11 @@ export function mountPet() {
   talkTimer = setInterval(async () => {
     if (panelOpen || document.hidden || engine.state.speech) return;
     if (!snapshot) await refresh(false);
+    /* 每四次待机里有一次不聊天、改跳舞，避免一直碎碎念 */
+    if (Math.random() < 0.25 && engine.state.mode === 'idle') {
+      engine.dance();
+      return;
+    }
     engine.say(smallTalk(snapshot), PET.talkHoldMs);
   }, PET.talkEveryMs);
 
