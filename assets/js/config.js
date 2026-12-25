@@ -29,7 +29,8 @@ export const SUPABASE = {
  */
 export const AUTH = {
   password: true,       // 账号密码（本站自建表）
-  phoneOtp: true,       // 手机号 + 短信验证码（Supabase Auth）
+  phonePassword: true,  // 手机号 + 密码（同一个 users 表，手机号就是账号，无需短信）
+  phoneOtp: false,      // 手机号 + 短信验证码：需先在 Supabase 绑定短信服务商，默认关
   emailOtp: true,       // 邮箱验证码，QQ 邮箱同样可用（Supabase Auth）
   github: true,         // GitHub OAuth（Supabase Auth）
   methodLabels: { password: '账号密码', phone: '手机号', email: '邮箱', github: 'GitHub' },

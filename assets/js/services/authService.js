@@ -69,6 +69,48 @@ async function adopt(sbSession, method) {
   return session;
 }
 
+/* ---------- 手机号规范化（手机号就是账号名，统一存 11 位） ---------- */
+export function normalizePhoneAccount(input) {
+  let raw = String(input || '').replace(/[\s\-()]/g, '');
+  if (raw.startsWith('+86')) raw = raw.slice(3);
+  else if (raw.startsWith('0086')) raw = raw.slice(4);
+  else if (raw.startsWith('86') && raw.length === 13) raw = raw.slice(2);
+  return raw;
+}
+
+function assertPhone(phone) {
+  if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error('请输入正确的 11 位手机号');
+}
+
+/* ---------- 手机号 + 密码 登录 ---------- */
+export async function loginByPhone(phone, password) {
+  const account = normalizePhoneAccount(phone);
+  assertPhone(account);
+  if (!password) throw new Error('请输入密码');
+
+  const found = await userRepo.findByCredentials(account, hashPassword(password));
+  if (!found) throw new Error('手机号或密码错误；首次使用请点下方「用手机号注册」');
+
+  persist({ username: found.username, role: found.role || ROLE.USER, method: 'phone' });
+  emit('auth:login', found);
+  return found;
+}
+
+/* ---------- 手机号 + 密码 注册 ---------- */
+export async function registerByPhone(phone, password, confirm) {
+  const account = normalizePhoneAccount(phone);
+  assertPhone(account);
+  if (!is.password(password)) throw new Error('密码至少 6 位');
+  if (password !== confirm) throw new Error('两次输入的密码不一致');
+
+  if (await userRepo.exists(account)) throw new Error('该手机号已注册，直接登录即可');
+
+  await userRepo.create({ username: account, passHash: hashPassword(password), role: ROLE.USER });
+  persist({ username: account, role: ROLE.USER, method: 'phone' });
+  emit('auth:register', { username: account });
+  return { username: account, role: ROLE.USER };
+}
+
 /* ---------- 邮箱验证码登录 ---------- */
 export async function sendEmailCode(email) {
   const value = String(email || '').trim();
@@ -171,8 +213,11 @@ export async function changePassword(oldPassword, newPassword, confirm) {
 /** 会话有效性校验：账号被删除 / 角色变更时同步更新本地会话 */
 export function reconcileSession(users) {
   const session = currentSession();
-  /* 第三方登录的用户不在本站 users 表里，不能拿这张表去校验 */
-  if (!session || (session.method && session.method !== 'password')) return;
+  /* 只有写在 users 表里的账号（账号密码 / 手机号）能用这张表校验；
+     邮箱、GitHub 走 Supabase Auth，不在这张表里 */
+  if (!session) return;
+  const inUsersTable = !session.method || session.method === 'password' || session.method === 'phone';
+  if (!inUsersTable) return;
   const found = users.find((u) => u.username === session.username);
   if (!found) {
     logout();

@@ -124,7 +124,8 @@ uploadUI (拖拽/选择)
 | 账号密码 | 本站 `users` 表（旧数据原样保留） | ✅ 立刻可用 | 原有账号、角色、用户管理都不受影响 |
 | 邮箱验证码 | Supabase Auth `signInWithOtp` | ✅ 可用（默认 Email 通道） | QQ / 163 / Gmail 都行，首次登录自动建号 |
 | GitHub | Supabase Auth `signInWithOAuth` | ⚠️ 需在 Supabase 后台配 OAuth App | 见下方三步 |
-| 手机号验证码 | Supabase Auth `signInWithOtp({ phone })` | ⚠️ 需在 Supabase 后台绑短信服务商 | Supabase 不自带国内短信通道 |
+| 手机号 + 密码 | 同一个 `users` 表，手机号就是账号 | ✅ 立刻可用，无需短信服务商 | 首次用「用手机号注册」设密码；忘记密码需管理员重置 |
+| 手机号 + 短信验证码（预留） | Supabase Auth `signInWithOtp({ phone })` | ⛔ 默认关闭（`AUTH.phoneOtp`） | Supabase 不自带国内短信通道，要接阿里云/腾讯云才有意义 |
 
 ### 需要你在 Supabase 后台做的配置
 
@@ -138,11 +139,15 @@ uploadUI (拖拽/选择)
 4. Supabase → Authentication → URL Configuration → Redirect URLs 加上
    `https://zhushen11.github.io/filehub-pro/`
 
-**B. 手机号验证码**
+**B. 手机号：默认走「手机号 + 密码」，不需要短信**
 
-Supabase 的短信通道要接第三方（Twilio / Vonage / MessageBird / Textlocal），
-控制台路径 Authentication → Providers → Phone。国内手机号用 Twilio 送达率一般且按条计费，
-如果只是自己人用，建议先用「邮箱验证码」替代，或我把「手机号 + 密码」也做成一条入口（不需要短信服务）。
+- 登录：手机号 + 密码，账号就是 11 位手机号（`+86` / 空格会自动清掉）
+- 注册：登录框点「用手机号注册」，或直接在注册页填手机号，密码照旧
+- 忘记密码：让管理员在「用户管理」里重置，或以后接邮箱找回
+
+短信验证码那条通道（`AUTH.phoneOtp`）代码保留但默认关闭：Supabase 要 Twilio / Vonage 这类境外
+服务商，国内号码送达率一般还按条计费。真要开，控制台路径 Authentication → Providers → Phone，
+再把 `config.js` 的 `phoneOtp` 改成 `true`。
 
 **C. profiles 表（角色存放处）**
 

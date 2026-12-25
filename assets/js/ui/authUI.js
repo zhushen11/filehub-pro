@@ -95,31 +95,14 @@ async function submitLogin() {
   }
 }
 
-/* ---------------- 手机号验证码 ---------------- */
-async function sendPhoneCode() {
-  hideError('phone-err');
-  const button = $('#btn-phone-send');
-  const phone = $('#phone-input').value.trim();
-  if (!phone) return showError('phone-err', '请先填写手机号');
-
-  button.disabled = true;
-  try {
-    await authService.sendPhoneCode(phone);
-    startCooldown('phone', button);
-    toast('验证码已发送，请查收短信', 'ok');
-  } catch (err) {
-    button.disabled = false;
-    showError('phone-err', err.message);
-  }
-}
-
+/* ---------------- 手机号 + 密码 ---------------- */
 async function loginByPhone() {
   hideError('phone-err');
   const button = $('#btn-phone-login');
   button.disabled = true;
   try {
-    const session = await authService.loginWithPhoneCode($('#phone-input').value.trim(), $('#phone-code').value);
-    $('#phone-code').value = '';
+    const session = await authService.loginByPhone($('#phone-input').value, $('#phone-pass').value);
+    $('#phone-pass').value = '';
     close('auth-modal');
     toast(`登录成功，${escapeHtml(session.username)}`, 'ok');
   } catch (err) {
@@ -127,6 +110,15 @@ async function loginByPhone() {
   } finally {
     button.disabled = false;
   }
+}
+
+/* 手机号注册：切到注册页并把手机号填进账号框 */
+function gotoPhoneRegister() {
+  const phone = authService.normalizePhoneAccount($('#phone-input').value);
+  setTab('reg');
+  if (phone) $('#reg-user').value = phone;
+  $('#reg-pass').focus();
+  toast('设置密码即可用手机号注册', 'info');
 }
 
 /* ---------------- 邮箱验证码 ---------------- */
@@ -232,8 +224,8 @@ export function initAuthUI() {
   $('#btn-login').addEventListener('click', submitLogin);
   $('#btn-reg').addEventListener('click', submitRegister);
 
-  $('#btn-phone-send').addEventListener('click', sendPhoneCode);
   $('#btn-phone-login').addEventListener('click', loginByPhone);
+  $('#btn-phone-reg').addEventListener('click', gotoPhoneRegister);
   $('#btn-email-send').addEventListener('click', sendEmailCode);
   $('#btn-email-login').addEventListener('click', loginByEmail);
   $('#btn-github').addEventListener('click', loginByGithub);
@@ -241,7 +233,13 @@ export function initAuthUI() {
   $('#login-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitLogin();
   });
-  $('#phone-code').addEventListener('keydown', (e) => {
+  /* 手机号输入：只留数字和 +，避免带空格粘贴时被长度截断 */
+  $('#phone-input').addEventListener('input', (e) => {
+    const cleaned = e.target.value.replace(/[^\d+]/g, '').slice(0, 14);
+    if (cleaned !== e.target.value) e.target.value = cleaned;
+  });
+
+  $('#phone-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') loginByPhone();
   });
   $('#email-code').addEventListener('keydown', (e) => {
