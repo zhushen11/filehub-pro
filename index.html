@@ -6,11 +6,13 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>文件管理平台</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<!-- 第三方依赖（CDN）：仅在表现层使用，业务逻辑全部在 assets/js 内 -->
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
+     内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
+     一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
+<script src="assets/vendor/tailwind.js"></script>
+<script>
+  if (!window.tailwind) document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
+</script>
 <script>
   /* Tailwind CDN 主题配置（第三方库要求全局对象，故保留在此处） */
   tailwind.config = {
@@ -20,13 +22,24 @@
     } } }
   };
 </script>
+<link rel="stylesheet" href="assets/vendor/font-awesome.min.css"
+      onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css'">
+<script src="assets/vendor/chart.umd.min.js"></script>
+<script>
+  if (!window.Chart) document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"><\/script>');
+</script>
+<script src="assets/vendor/supabase.js"></script>
+<script>
+  if (!window.supabase) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
+</script>
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/pet.css">
 </head>
 <body>
 
 <div id="boot-error" class="hidden fixed inset-x-0 top-0 z-[100] bg-red-600 text-white text-sm px-4 py-2 text-center">
-  依赖资源加载失败：请检查网络后刷新页面（Supabase SDK / Tailwind CDN 未能加载）。
+  <span id="boot-error-msg">页面初始化失败：依赖未加载完成。</span>
+  <button onclick="location.reload()" class="ml-2 underline">刷新重试</button>
 </div>
 
 <!-- ==================== 顶部导航栏 ==================== -->
@@ -329,11 +342,22 @@
 <div id="toast-box" class="fixed bottom-6 right-4 z-[70] flex flex-col gap-2 items-end"></div>
 
 <script>
-  /* 启动看门狗：模块加载失败时给出可见提示，避免白屏 */
+  /* 启动看门狗：模块加载失败时给出可见提示（并说明具体缺什么），避免白屏 */
   setTimeout(function () {
+    if (window.__FILEHUB_BOOTED__) return;
     var banner = document.getElementById('boot-error');
-    if (!window.__FILEHUB_BOOTED__ && banner) banner.classList.remove('hidden');
-  }, 5000);
+    var msg = document.getElementById('boot-error-msg');
+    var missing = [];
+    if (!window.tailwind) missing.push('Tailwind');
+    if (!window.supabase) missing.push('Supabase SDK');
+    if (!window.Chart) missing.push('Chart.js');
+    if (msg) {
+      msg.textContent = missing.length
+        ? '依赖未加载：' + missing.join(' / ') + '（本地副本与 CDN 都失败了，请检查网络）'
+        : '脚本执行中断：请打开控制台查看报错';
+    }
+    if (banner) banner.classList.remove('hidden');
+  }, 8000);
 </script>
 <script type="module" src="assets/js/app.js"></script>
 </body>
