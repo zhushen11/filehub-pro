@@ -11,7 +11,8 @@
 ## 一、分层结构
 
 ```
-index.html                     只留结构（骨架 + 第三方 CDN）
+index.html                     只留结构（骨架 + 第三方依赖引用）
+assets/vendor/                 第三方依赖的内置副本（Tailwind/FA/Chart.js/supabase-js）
 assets/
 ├─ css/app.css                 表现层：纯视觉，不含业务状态
 ├─ css/pet.css                 桌宠样式（独立文件，删掉即整体下线）
@@ -120,10 +121,19 @@ uploadUI (拖拽/选择)
 2. GitHub Pages / Vercel / 任意静态托管指向 `index.html`；
 3. 因为用了 ES Module，**必须通过 http(s) 访问**，双击 `file://` 打开会被浏览器的模块 CORS 策略拦住。
 
-依赖的 CDN：Tailwind（仅用它做原子类）、FontAwesome 4.7、Chart.js 4、supabase-js 2。
-加载失败时页面顶部会出现红色提示条（`#boot-error`），不会白屏。
+第三方依赖：Tailwind（仅用它做原子类）、FontAwesome 4.7、Chart.js 4、supabase-js 2。
 
-**已知 CDN 风险**：Tailwind 官方 CDN 是「开发用」版本，生产环境建议改用 CLI 构建出静态 CSS（约 20KB），本项目已把业务样式放进 `app.css`，替换成本很低。
+**这四个依赖已全部下载到 `assets/vendor/` 并改为本地引用**，`index.html` 里只保留 CDN 作为兜底
+（本地文件加载失败时才回头找 CDN）。原因很实际：国内网络访问 `cdn.tailwindcss.com`、
+`cdn.jsdelivr.net` 经常超时或被拦，而 supabase-js 一旦没下来，`data/client.js` 在模块加载阶段就会抛错，
+整个应用直接白屏——这正是把站点发给别人后出现的第一个问题。
+
+验证方式：用 headless 浏览器把这两个域名全部 abort，页面仍能正常启动（0 次 CDN 请求、11 个文件卡片、桌宠面板可用）。
+
+初始化失败时顶部会出现红色提示条，并写明缺的是哪个库：
+`依赖未加载：Supabase SDK（本地副本与 CDN 都失败了，请检查网络）`。
+
+**残留风险**：Tailwind 官方 CDN 是「开发用」版本（体积约 400KB），生产环境更优的做法是用 CLI 预编译出静态 CSS（约 20KB）。本项目业务样式已全部放进 `app.css`，替换成本很低，属于可选优化。
 
 ---
 
