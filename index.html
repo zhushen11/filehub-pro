@@ -26,11 +26,33 @@
       onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css'">
 <script src="assets/vendor/chart.umd.min.js"></script>
 <script>
-  if (!window.Chart) document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"><\/script>');
+  /* Chart.js 只影响仪表盘折线图，缺了就用重试补一次，补不上也不阻断页面 */
+  (function () {
+    if (window.Chart) return;
+    var retry = document.createElement('script');
+    retry.src = 'assets/vendor/chart.umd.min.js?r=' + Date.now();
+    retry.onerror = function () {
+      var cdn = document.createElement('script');
+      cdn.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js';
+      document.head.appendChild(cdn);
+    };
+    document.head.appendChild(retry);
+  })();
 </script>
 <script src="assets/vendor/supabase.js"></script>
 <script>
-  if (!window.supabase) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
+  /* supabase-js 是硬依赖：本地失败先重试一次，再退 CDN */
+  (function () {
+    if (window.supabase) return;
+    var retry = document.createElement('script');
+    retry.src = 'assets/vendor/supabase.js?r=' + Date.now();
+    retry.onerror = function () {
+      var cdn = document.createElement('script');
+      cdn.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      document.head.appendChild(cdn);
+    };
+    document.head.appendChild(retry);
+  })();
 </script>
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/pet.css">
@@ -350,7 +372,7 @@
     var missing = [];
     if (!window.tailwind) missing.push('Tailwind');
     if (!window.supabase) missing.push('Supabase SDK');
-    if (!window.Chart) missing.push('Chart.js');
+    /* Chart.js 缺失只影响仪表盘图表，不算启动失败，不弹提示条 */
     if (msg) {
       msg.textContent = missing.length
         ? '依赖未加载：' + missing.join(' / ') + '（本地副本与 CDN 都失败了，请检查网络）'
