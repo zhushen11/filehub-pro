@@ -347,14 +347,22 @@ export function mountPet() {
 
   engine = createPetEngine({ sleepAfterMs: PET.sleepAfterMs });
 
+  /* 位置：存档可能是别的屏幕尺寸下拖出来的，一律重新夹回可视范围，
+     否则手机上桌宠会跑到屏外（表现为“桌宠不见了”）。 */
   const stored = loadPos();
-  applyPos(stored || { x: window.innerWidth - 150, y: window.innerHeight - 260 });
-  if (!stored) {
-    setTimeout(() => {
-      const pos = clampPos(window.innerWidth - (petEl.offsetWidth || 120) - 24, window.innerHeight - (petEl.offsetHeight || 160) - 24);
-      applyPos(pos);
-    }, 0);
-  }
+  const place = () => {
+    const base = stored || {
+      x: window.innerWidth - (petEl.offsetWidth || 120) - 24,
+      y: window.innerHeight - (petEl.offsetHeight || 160) - 24
+    };
+    applyPos(clampPos(base.x, base.y));
+  };
+  place();
+  setTimeout(place, 0);
+  window.addEventListener('resize', () => {
+    const rect = root.getBoundingClientRect();
+    applyPos(clampPos(rect.left, rect.top));
+  });
 
   engine.on(({ type, state }) => {
     root.dataset.mode = state.mode;
