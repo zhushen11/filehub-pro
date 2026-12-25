@@ -173,6 +173,18 @@ update public.profiles set role = 'super' where email = 'your@qq.com';
 
 ## 二、部署
 
+**首屏只加载一个打包产物**：`assets/js/app.bundle.js`（由 45 个 ES 模块合成，esbuild 一次打包）。
+原因是 GitHub Pages 的 CDN 会偶发对单个文件返回 503，模块化时任意一个模块挂掉整个应用就白屏；
+合成一个请求后，这类故障面从 45 个降到 1 个，弱网下也少了几十次串行往返。
+
+改完 `assets/js/` 下的模块后重新打包：
+
+```bash
+bash tools/build.sh      # 内部调用 npx esbuild@0.24.0，产物 assets/js/app.bundle.js
+```
+
+源码模块保持原样留在 `assets/js/`（`index.html` 不再直接引用 `app.js`，只用打包产物）。
+
 纯静态，无构建步骤：
 
 1. 整个 `filehub-pro/` 目录推到仓库；
