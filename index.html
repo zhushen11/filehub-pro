@@ -364,22 +364,47 @@
 <div id="toast-box" class="fixed bottom-6 right-4 z-[70] flex flex-col gap-2 items-end"></div>
 
 <script>
-  /* 启动看门狗：模块加载失败时给出可见提示（并说明具体缺什么），避免白屏 */
-  setTimeout(function () {
-    if (window.__FILEHUB_BOOTED__) return;
-    var banner = document.getElementById('boot-error');
-    var msg = document.getElementById('boot-error-msg');
-    var missing = [];
-    if (!window.tailwind) missing.push('Tailwind');
-    if (!window.supabase) missing.push('Supabase SDK');
-    /* Chart.js 缺失只影响仪表盘图表，不算启动失败，不弹提示条 */
-    if (msg) {
-      msg.textContent = missing.length
-        ? '依赖未加载：' + missing.join(' / ') + '（本地副本与 CDN 都失败了，请检查网络）'
-        : '脚本执行中断：请打开控制台查看报错';
+  /* 启动看门狗：
+     - 只在「真的起不来」时才报错：慢网络下 boot() 要等 Supabase 请求，8 秒报了警但页面其实正常，
+       用户就会看到一条假的红色错误条，所以这里拆成「12 秒提示 + 启动成功自动收起」；
+     - 顺手记录第一个脚本错误，提示条里直接写出来，省得让人开控制台。 */
+  (function () {
+    var timer = null;
+    window.addEventListener('error', function (e) {
+      if (!window.__BOOT_ERROR__ && e && e.message) window.__BOOT_ERROR__ = e.message;
+    }, true);
+
+    function hideBanner() {
+      var banner = document.getElementById('boot-error');
+      if (banner) banner.classList.add('hidden');
+      if (timer) { clearInterval(timer); timer = null; }
     }
-    if (banner) banner.classList.remove('hidden');
-  }, 8000);
+
+    /* 启动一旦完成，无论之前有没有报错，都把提示条收起来 */
+    timer = setInterval(function () {
+      if (window.__FILEHUB_BOOTED__) hideBanner();
+    }, 500);
+
+    setTimeout(function () {
+      if (window.__FILEHUB_BOOTED__) return;
+      var banner = document.getElementById('boot-error');
+      var msg = document.getElementById('boot-error-msg');
+      var missing = [];
+      if (!window.tailwind) missing.push('Tailwind');
+      if (!window.supabase) missing.push('Supabase SDK');
+      /* Chart.js 缺失只影响仪表盘图表，不算启动失败，不弹提示条 */
+      if (msg) {
+        if (missing.length) {
+          msg.textContent = '依赖未加载：' + missing.join(' / ') + '（本地副本与 CDN 都失败了，请检查网络）';
+        } else if (window.__BOOT_ERROR__) {
+          msg.textContent = '启动出错：' + window.__BOOT_ERROR__;
+        } else {
+          msg.textContent = '仍在初始化（网络较慢），若一直停在这里请刷新';
+        }
+      }
+      if (banner) banner.classList.remove('hidden');
+    }, 12000);
+  })();
 </script>
 <script type="module" src="assets/js/app.js"></script>
 </body>
