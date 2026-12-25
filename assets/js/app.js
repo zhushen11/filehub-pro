@@ -184,7 +184,9 @@ async function boot() {
     history.replaceState(null, '', window.location.pathname);
   }
   /* GitHub 回跳 / 验证码登录后刷新页面：没有本站会话时尝试接回 Supabase 会话 */
-  if (!state.session) await restoreSupabaseSession().catch(() => null);
+  /* 不阻塞首屏：Supabase 的 /auth/v1 若超时，会话晚几秒到位也不影响页面
+     （到位后会触发 auth:login，自动跳仪表盘） */
+  if (!state.session) restoreSupabaseSession().catch(() => null);
   renderNav();
   settingsService.applyBackground();
   navigate('files');

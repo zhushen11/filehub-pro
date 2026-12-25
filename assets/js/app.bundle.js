@@ -2983,7 +2983,7 @@ async function boot() {
     toast("\u767B\u5F55\u5931\u8D25\uFF1A" + translate(decodeURIComponent(oauthError).replace(/\+/g, " ")), "err", 6e3);
     history.replaceState(null, "", window.location.pathname);
   }
-  if (!state.session) await restoreSupabaseSession().catch(() => null);
+  if (!state.session) restoreSupabaseSession().catch(() => null);
   renderNav();
   applyBackground();
   navigate("files");
