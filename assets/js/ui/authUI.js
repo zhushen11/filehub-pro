@@ -1,15 +1,24 @@
 /* ============================================================
-   ui/authUI.js · 登录 / 注册 / 修改密码
+   ui/authUI.js · 登录（四种方式）/ 注册 / 修改密码
    ------------------------------------------------------------
-   只处理表单交互与错误提示；
-   "登录成功后该跳哪、导航怎么变"由 app.js 订阅 auth:* 事件处理。
+   四种方式共用同一套会话，只是入口不同：
+   - 账号密码：本站 users 表（兼容旧数据，立即可用）
+   - 手机号 / 邮箱：Supabase Auth 验证码
+   - GitHub：Supabase Auth OAuth，跳转回来后由 app 启动流程收尾
+   这里只管表单交互与提示，"登录后跳哪"由 app.js 订阅 auth:* 处理。
    ============================================================ */
 
-import { $, escapeHtml } from '../utils.js';
+import { $, $$, escapeHtml } from '../utils.js';
 import { open, close, showError, hideError } from './modal.js';
 import { toast } from './toast.js';
 import * as authService from '../services/authService.js';
+import { AUTH } from '../config.js';
 
+let activeMethod = 'password';
+const cooldowns = { phone: 0, email: 0 };
+const cooldownTimers = {};
+
+/* ---------------- 顶部分页：登录 / 注册 ---------------- */
 function setTab(tab) {
   const loginTab = tab === 'login';
   $('#form-login').classList.toggle('hidden', !loginTab);
@@ -20,13 +29,48 @@ function setTab(tab) {
   $('#tab-reg').className = base + (!loginTab ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:bg-white/5');
 }
 
+/* ---------------- 登录方式切换 ---------------- */
+function setMethod(method) {
+  activeMethod = AUTH[method] === false ? 'password' : method;
+
+  $$('.auth-method').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.method === activeMethod);
+    btn.classList.toggle('hidden', AUTH[btn.dataset.method] === false);
+  });
+  ['password', 'phone', 'email', 'github'].forEach((name) => {
+    $(`#pane-${name}`)?.classList.toggle('hidden', name !== activeMethod);
+  });
+  ['login-err', 'phone-err', 'email-err', 'github-err'].forEach(hideError);
+}
+
 function openAuth(tab) {
   open('auth-modal');
   setTab(tab || 'login');
-  hideError('login-err');
-  hideError('reg-err');
+  setMethod(activeMethod);
+  ['login-err', 'reg-err'].forEach(hideError);
 }
 
+/* ---------------- 验证码倒计时 ---------------- */
+function startCooldown(kind, button) {
+  const seconds = Math.round(AUTH.otpCooldownMs / 1000);
+  cooldowns[kind] = Date.now() + AUTH.otpCooldownMs;
+  button.disabled = true;
+  const tick = () => {
+    const left = Math.ceil((cooldowns[kind] - Date.now()) / 1000);
+    if (left <= 0) {
+      clearInterval(cooldownTimers[kind]);
+      button.disabled = false;
+      button.textContent = '重新获取';
+      return;
+    }
+    button.textContent = `${left}s`;
+  };
+  button.textContent = `${seconds}s`;
+  clearInterval(cooldownTimers[kind]);
+  cooldownTimers[kind] = setInterval(tick, 500);
+}
+
+/* ---------------- 账号密码 ---------------- */
 async function submitLogin() {
   const username = $('#login-user').value.trim();
   const password = $('#login-pass').value;
@@ -51,6 +95,90 @@ async function submitLogin() {
   }
 }
 
+/* ---------------- 手机号验证码 ---------------- */
+async function sendPhoneCode() {
+  hideError('phone-err');
+  const button = $('#btn-phone-send');
+  const phone = $('#phone-input').value.trim();
+  if (!phone) return showError('phone-err', '请先填写手机号');
+
+  button.disabled = true;
+  try {
+    await authService.sendPhoneCode(phone);
+    startCooldown('phone', button);
+    toast('验证码已发送，请查收短信', 'ok');
+  } catch (err) {
+    button.disabled = false;
+    showError('phone-err', err.message);
+  }
+}
+
+async function loginByPhone() {
+  hideError('phone-err');
+  const button = $('#btn-phone-login');
+  button.disabled = true;
+  try {
+    const session = await authService.loginWithPhoneCode($('#phone-input').value.trim(), $('#phone-code').value);
+    $('#phone-code').value = '';
+    close('auth-modal');
+    toast(`登录成功，${escapeHtml(session.username)}`, 'ok');
+  } catch (err) {
+    showError('phone-err', err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ---------------- 邮箱验证码 ---------------- */
+async function sendEmailCode() {
+  hideError('email-err');
+  const button = $('#btn-email-send');
+  const email = $('#email-input').value.trim();
+  if (!email) return showError('email-err', '请先填写邮箱');
+
+  button.disabled = true;
+  try {
+    await authService.sendEmailCode(email);
+    startCooldown('email', button);
+    toast('验证码已发到邮箱，QQ 邮箱留意垃圾邮件', 'ok');
+  } catch (err) {
+    button.disabled = false;
+    showError('email-err', err.message);
+  }
+}
+
+async function loginByEmail() {
+  hideError('email-err');
+  const button = $('#btn-email-login');
+  button.disabled = true;
+  try {
+    const session = await authService.loginWithEmailCode($('#email-input').value.trim(), $('#email-code').value);
+    $('#email-code').value = '';
+    close('auth-modal');
+    toast(`登录成功，${escapeHtml(session.username)}`, 'ok');
+  } catch (err) {
+    showError('email-err', err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ---------------- GitHub ---------------- */
+async function loginByGithub() {
+  hideError('github-err');
+  const button = $('#btn-github');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i>正在跳转 GitHub…';
+  try {
+    await authService.loginWithGithub();
+  } catch (err) {
+    button.disabled = false;
+    button.innerHTML = '<i class="fa fa-github mr-2"></i>使用 GitHub 登录';
+    showError('github-err', err.message);
+  }
+}
+
+/* ---------------- 注册（账号密码） ---------------- */
 async function submitRegister() {
   hideError('reg-err');
   const username = $('#reg-user').value.trim();
@@ -72,6 +200,7 @@ async function submitRegister() {
   }
 }
 
+/* ---------------- 修改密码 ---------------- */
 async function submitPasswordChange() {
   hideError('pass-err');
   const oldPassword = $('#old-pass').value;
@@ -98,11 +227,25 @@ export function initAuthUI() {
   $('#tab-login').addEventListener('click', () => setTab('login'));
   $('#tab-reg').addEventListener('click', () => setTab('reg'));
 
+  $$('.auth-method').forEach((btn) => btn.addEventListener('click', () => setMethod(btn.dataset.method)));
+
   $('#btn-login').addEventListener('click', submitLogin);
   $('#btn-reg').addEventListener('click', submitRegister);
 
+  $('#btn-phone-send').addEventListener('click', sendPhoneCode);
+  $('#btn-phone-login').addEventListener('click', loginByPhone);
+  $('#btn-email-send').addEventListener('click', sendEmailCode);
+  $('#btn-email-login').addEventListener('click', loginByEmail);
+  $('#btn-github').addEventListener('click', loginByGithub);
+
   $('#login-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitLogin();
+  });
+  $('#phone-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loginByPhone();
+  });
+  $('#email-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loginByEmail();
   });
   $('#reg-pass2').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitRegister();
@@ -116,4 +259,7 @@ export function initAuthUI() {
   });
   $('#cancel-pass').addEventListener('click', () => close('pass-modal'));
   $('#confirm-pass').addEventListener('click', submitPasswordChange);
+
+  /* 默认选中账号密码 */
+  setMethod('password');
 }

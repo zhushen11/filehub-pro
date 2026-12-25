@@ -12,7 +12,6 @@ export const PET_MODE = {
   DRAG: 'drag',
   SLEEP: 'sleep',
   ALERT: 'alert',
-  DANCE: 'dance'
 };
 
 export const PET_MOOD = { CALM: 'calm', HAPPY: 'happy', WORRIED: 'worried' };
@@ -20,7 +19,6 @@ export const PET_MOOD = { CALM: 'calm', HAPPY: 'happy', WORRIED: 'worried' };
 export function createPetEngine(options = {}) {
   const cfg = {
     talkHoldMs: 6000,
-    danceHoldMs: 3800,
     sleepAfterMs: 90000,
     alertHoldMs: 1400,
     ...options
@@ -95,17 +93,6 @@ export function createPetEngine(options = {}) {
     }, 1600);
   }
 
-  /** 跳一段舞：逐帧播放交给视图层（雪碧图），这里只管什么时候跳、跳多久、说什么 */
-  function dance(text) {
-    state.lastInput = Date.now();
-    state.mood = PET_MOOD.HAPPY;
-    setMode(PET_MODE.DANCE, cfg.danceHoldMs);
-    if (text) say(text, 4000);
-    setTimeout(() => {
-      if (state.mood === PET_MOOD.HAPPY) state.mood = PET_MOOD.CALM;
-    }, cfg.danceHoldMs);
-  }
-
   function alert(text) {
     state.mood = PET_MOOD.WORRIED;
     setMode(PET_MODE.ALERT, cfg.alertHoldMs);
@@ -150,5 +137,5 @@ export function createPetEngine(options = {}) {
     listeners.clear();
   }
 
-  return { state, on, say, poke, dance, alert, wake, dragStart, dragEnd, tick, destroy, config: cfg };
+  return { state, on, say, poke, alert, wake, dragStart, dragEnd, tick, destroy, config: cfg };
 }

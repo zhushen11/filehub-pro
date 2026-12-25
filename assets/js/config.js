@@ -16,9 +16,28 @@ export const SUPABASE = {
   url: 'https://gykqzvmjohilsxzopdwe.supabase.co',
   // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/schema.sql）
   key: 'sb_publishable_4SuKagnYKc8bwCGo_FbzWg_UwMivbEB',
-  tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence' },
+  tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence', profiles: 'profiles' },
   buckets: { files: 'files', icons: 'avatars' },
   iconFolder: 'pics'
+};
+
+/* ---------- 登录方式 ----------
+ * 四种入口共用一套会话：账号密码走本站 users 表（兼容旧数据），
+ * 手机号 / 邮箱 / GitHub 走 Supabase Auth。
+ * 手机号验证码必须在 Supabase 后台配好短信服务商才会真发短信，
+ * 没配时前端会明确提示，不会假装发送成功。
+ */
+export const AUTH = {
+  password: true,       // 账号密码（本站自建表）
+  phoneOtp: true,       // 手机号 + 短信验证码（Supabase Auth）
+  emailOtp: true,       // 邮箱验证码，QQ 邮箱同样可用（Supabase Auth）
+  github: true,         // GitHub OAuth（Supabase Auth）
+  methodLabels: { password: '账号密码', phone: '手机号', email: '邮箱', github: 'GitHub' },
+  otpCooldownMs: 60 * 1000,      // 重发验证码的冷却时间
+  otpLength: 6,
+  phoneDefaultRegion: '+86',     // 中国大陆号码，登录时自动补区号
+  emailSuffixHint: '支持 QQ 邮箱 / 163 / Gmail 等任意邮箱',
+  profileFallbackRole: 'user'    // 未建 profiles 表或没有记录时的默认角色
 };
 
 /* ---------- 业务限制 ---------- */

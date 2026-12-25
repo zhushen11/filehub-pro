@@ -25,13 +25,15 @@ assets/
    ├─ data/                    ④ 数据访问层：只和 Supabase 打交道
    │  ├─ client.js             客户端单例、统一错误处理、请求计数
    │  ├─ userRepo.js
+   │  ├─ profileRepo.js        第三方登录用户的角色档案
    │  ├─ fileRepo.js
    │  ├─ settingsRepo.js
    │  ├─ logRepo.js
    │  └─ presenceRepo.js
    ├─ services/                ⑤ 业务层：规则、流程、权限、编排
    │  ├─ permission.js         权限策略（纯函数）
-   │  ├─ authService.js        登录/注册/改密/会话
+   │  ├─ authService.js        四种登录方式/注册/改密/会话
+   │  ├─ supabaseAuth.js       Supabase Auth 封装 + 错误翻译
    │  ├─ userService.js        用户管理
    │  ├─ fileService.js        上传/下载/删除/查询
    │  ├─ settingsService.js    背景与导航设置
@@ -110,6 +112,57 @@ uploadUI (拖拽/选择)
 关闭方式：`assets/js/config.js` 里 `PET.enabled = false`（整块下线），
 或删掉 `index.html` 里 `pet.css` 的 `<link>` 与 `app.js` 里的 `mountPet()`。
 调参同样在 `config.js` 的 `PET` 段：说话停留时长、主动搭话间隔、多久睡着、面板刷新节奏。
+
+---
+
+## 一之三、四种登录方式
+
+登录弹窗顶部有四个入口，共用同一套会话（`sessionStorage` 里的 `filehub_session_v4`）：
+
+| 方式 | 走的通道 | 现在能不能用 | 备注 |
+|---|---|---|---|
+| 账号密码 | 本站 `users` 表（旧数据原样保留） | ✅ 立刻可用 | 原有账号、角色、用户管理都不受影响 |
+| 邮箱验证码 | Supabase Auth `signInWithOtp` | ✅ 可用（默认 Email 通道） | QQ / 163 / Gmail 都行，首次登录自动建号 |
+| GitHub | Supabase Auth `signInWithOAuth` | ⚠️ 需在 Supabase 后台配 OAuth App | 见下方三步 |
+| 手机号验证码 | Supabase Auth `signInWithOtp({ phone })` | ⚠️ 需在 Supabase 后台绑短信服务商 | Supabase 不自带国内短信通道 |
+
+### 需要你在 Supabase 后台做的配置
+
+**A. GitHub 登录（一次配置，永久生效）**
+
+1. GitHub → Settings → Developer settings → OAuth Apps → New OAuth App
+   - Homepage URL：`https://zhushen11.github.io/filehub-pro/`
+   - Authorization callback URL：`https://gykqzvmjohilsxzopdwe.supabase.co/auth/v1/callback`
+2. 复制 Client ID / 生成 Client Secret
+3. Supabase → Authentication → Providers → GitHub：粘贴 ID + Secret，Save
+4. Supabase → Authentication → URL Configuration → Redirect URLs 加上
+   `https://zhushen11.github.io/filehub-pro/`
+
+**B. 手机号验证码**
+
+Supabase 的短信通道要接第三方（Twilio / Vonage / MessageBird / Textlocal），
+控制台路径 Authentication → Providers → Phone。国内手机号用 Twilio 送达率一般且按条计费，
+如果只是自己人用，建议先用「邮箱验证码」替代，或我把「手机号 + 密码」也做成一条入口（不需要短信服务）。
+
+**C. profiles 表（角色存放处）**
+
+Supabase → SQL Editor 里执行 `supabase/auth-login.sql`（一次）。作用是：
+第三方登录的用户自动建档、默认角色 `user`；
+没执行也不会报错，只是所有人都按普通用户处理。
+
+提权（例如把某个邮箱设成超级管理员）在 SQL Editor 里执行：
+
+```sql
+update public.profiles set role = 'super' where email = 'your@qq.com';
+```
+
+### 代码位置
+
+- `services/supabaseAuth.js`：SDK 薄封装 + 英文错误翻译成中文（未开通/频率限制/验证码过期等）
+- `services/authService.js`：四种方式统一映射成 `{ username, role, method }` 会话
+- `ui/authUI.js`：四个页签的交互、验证码 60 秒倒计时
+- `data/profileRepo.js`：读角色，表不存在时静默降级
+- `supabase/auth-login.sql`：profiles 表 + 自动建档触发器 + RLS
 
 ---
 

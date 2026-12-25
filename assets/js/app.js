@@ -13,7 +13,8 @@ import { $, $$ } from './utils.js';
 import { state, on, setView } from './core/store.js';
 import { VIEWS, TIMING, APP } from './config.js';
 
-import { restoreSession, reconcileSession } from './services/authService.js';
+import { restoreSession, reconcileSession, restoreSupabaseSession } from './services/authService.js';
+import { translate } from './services/supabaseAuth.js';
 import * as userService from './services/userService.js';
 import * as fileService from './services/fileService.js';
 import * as settingsService from './services/settingsService.js';
@@ -174,6 +175,16 @@ async function boot() {
   bindAppEvents();
 
   restoreSession();
+  /* OAuth 失败时 Supabase 会带着 error_description 回跳，这里把它说人话 */
+  const oauthError =
+    new URLSearchParams(window.location.hash.replace(/^#/, '')).get('error_description') ||
+    new URLSearchParams(window.location.search).get('error_description');
+  if (oauthError) {
+    toast('登录失败：' + translate(decodeURIComponent(oauthError).replace(/\+/g, ' ')), 'err', 6000);
+    history.replaceState(null, '', window.location.pathname);
+  }
+  /* GitHub 回跳 / 验证码登录后刷新页面：没有本站会话时尝试接回 Supabase 会话 */
+  if (!state.session) await restoreSupabaseSession().catch(() => null);
   renderNav();
   settingsService.applyBackground();
   navigate('files');

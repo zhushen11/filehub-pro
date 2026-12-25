@@ -60,42 +60,6 @@
   transition: opacity 0.12s linear;
 }
 
-/* 逐帧舞蹈层：8 帧雪碧图，默认隐藏，跳舞时用 steps 播放 */
-.pet-sprite {
-  position: absolute;
-  inset: 0;
-  background-image: url('../img/pet/dance.webp');
-  background-repeat: no-repeat;
-  background-size: 800% 100%;
-  background-position-x: 0%;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s linear;
-}
-
-#pet-root[data-mode='dance'] .pet-sprite {
-  opacity: 1;
-  animation: petDanceFrames 0.76s steps(7, jump-none) infinite;
-}
-
-#pet-root[data-mode='dance'] .pet-img {
-  opacity: 0;
-}
-
-#pet-root[data-mode='dance'] .pet-body {
-  animation: petDanceBounce 0.38s ease-in-out infinite alternate;
-}
-
-@keyframes petDanceFrames {
-  from { background-position-x: 0%; }
-  to { background-position-x: 100%; }
-}
-
-@keyframes petDanceBounce {
-  from { transform: translateY(0) rotate(calc(var(--pet-tilt) - 1.5deg)); }
-  to { transform: translateY(-4px) rotate(calc(var(--pet-tilt) + 1.5deg)); }
-}
-
 .pet-shadow {
   position: absolute;
   left: 50%;
@@ -122,15 +86,6 @@
   justify-content: center;
   font-size: calc(var(--pet-size) * 0.46);
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
-}
-
-/* 雪碧图拿不到时，跳舞退化为静态立绘 + 蹦跳 */
-#pet-root.no-sprite[data-mode='dance'] .pet-sprite {
-  display: none;
-}
-
-#pet-root.no-sprite[data-mode='dance'] .pet-img {
-  opacity: 1;
 }
 
 /* 在线人数角标 */

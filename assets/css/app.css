@@ -166,3 +166,28 @@ select.input-dark option { background: #1e293b; color: #e2e8f0; }
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
+/* ==================== 登录方式切换 ==================== */
+.auth-method {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .03);
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: all .18s;
+}
+.auth-method i { font-size: 15px; }
+.auth-method:hover { background: rgba(255, 255, 255, .07); color: #e2e8f0; }
+.auth-method.is-active {
+  border-color: rgba(99, 102, 241, .7);
+  background: rgba(99, 102, 241, .16);
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, .12);
+}
+.auth-pane.is-locked { opacity: .45; pointer-events: none; }

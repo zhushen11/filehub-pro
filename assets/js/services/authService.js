@@ -6,9 +6,11 @@
    ============================================================ */
 
 import * as userRepo from '../data/userRepo.js';
+import * as profileRepo from '../data/profileRepo.js';
+import * as supabaseAuth from './supabaseAuth.js';
 import { setSession, state, emit } from '../core/store.js';
 import { hashPassword, is } from '../utils.js';
-import { STORAGE_KEYS, ROLE } from '../config.js';
+import { STORAGE_KEYS, ROLE, AUTH } from '../config.js';
 
 const KEY = STORAGE_KEYS.session;
 
@@ -33,6 +35,88 @@ export function restoreSession() {
 
 export function currentSession() {
   return state.session;
+}
+
+/* ---------- 第三方登录：把 Supabase 用户映射成本站会话 ----------
+ * 昵称优先级：GitHub 用户名 > 邮箱前缀 > 手机号后四位
+ * 角色：读 profiles 表；没建表 / 没记录 → 普通用户
+ */
+function displayNameOf(user) {
+  const meta = user?.user_metadata || {};
+  const nick = meta.user_name || meta.preferred_username || meta.full_name || meta.name;
+  if (nick && String(nick).trim()) return String(nick).trim().slice(0, 20);
+  if (user?.email) return String(user.email).split('@')[0].slice(0, 20);
+  if (user?.phone) return '用户' + String(user.phone).slice(-4);
+  return '用户' + String(user?.id || '').slice(0, 4);
+}
+
+async function adopt(sbSession, method) {
+  const user = sbSession?.user;
+  if (!user) throw new Error('登录失败：没有拿到用户信息');
+
+  const profile = await profileRepo.findByAuthId(user.id);
+  const role = profileRepo.roleOf(profile, AUTH.profileFallbackRole);
+  const session = {
+    username: (profile?.display_name || '').trim() || displayNameOf(user),
+    role,
+    method,
+    uid: user.id,
+    email: user.email || '',
+    phone: user.phone || ''
+  };
+  persist(session);
+  emit('auth:login', session);
+  return session;
+}
+
+/* ---------- 邮箱验证码登录 ---------- */
+export async function sendEmailCode(email) {
+  const value = String(email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) throw new Error('请输入正确的邮箱地址');
+  await supabaseAuth.sendEmailOtp(value);
+  return value;
+}
+
+export async function loginWithEmailCode(email, code) {
+  const value = String(email || '').trim();
+  const token = String(code || '').trim();
+  if (!value) throw new Error('请输入邮箱地址');
+  if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
+  const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
+  return adopt(sbSession, 'email');
+}
+
+/* ---------- 手机号验证码登录 ---------- */
+export async function sendPhoneCode(phone) {
+  const value = supabaseAuth.normalizePhone(phone);
+  if (!/^\+\d{6,15}$/.test(value)) throw new Error('请输入正确的手机号（国内 11 位可直接填）');
+  await supabaseAuth.sendPhoneOtp(value);
+  return value;
+}
+
+export async function loginWithPhoneCode(phone, code) {
+  const token = String(code || '').trim();
+  if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
+  const sbSession = await supabaseAuth.verifyPhoneOtp(phone, token);
+  return adopt(sbSession, 'phone');
+}
+
+/* ---------- GitHub 登录（会跳转，回来后由 restoreSupabaseSession 收尾） ---------- */
+export async function loginWithGithub() {
+  await supabaseAuth.signInWithGithub();
+}
+
+/* ---------- 启动时恢复 Supabase 会话（GitHub 回跳 / 验证码登录刷新页面后） ---------- */
+export async function restoreSupabaseSession() {
+  try {
+    const sbSession = await supabaseAuth.currentSession();
+    if (!sbSession?.user) return null;
+    const method = sbSession.user.app_metadata?.provider === 'github' ? 'github' : 'otp';
+    return await adopt(sbSession, method);
+  } catch (err) {
+    console.warn('[auth] 恢复第三方会话失败:', err.message);
+    return null;
+  }
 }
 
 /* ---------- 登录 ---------- */
@@ -63,9 +147,10 @@ export async function register(username, password, confirm) {
   return { username: name, role: ROLE.USER };
 }
 
-/* ---------- 退出 ---------- */
-export function logout() {
+/* ---------- 退出：两种会话一起清 ---------- */
+export async function logout() {
   persist(null);
+  await supabaseAuth.signOut();
   emit('auth:logout');
 }
 
@@ -86,7 +171,8 @@ export async function changePassword(oldPassword, newPassword, confirm) {
 /** 会话有效性校验：账号被删除 / 角色变更时同步更新本地会话 */
 export function reconcileSession(users) {
   const session = currentSession();
-  if (!session) return;
+  /* 第三方登录的用户不在本站 users 表里，不能拿这张表去校验 */
+  if (!session || (session.method && session.method !== 'password')) return;
   const found = users.find((u) => u.username === session.username);
   if (!found) {
     logout();

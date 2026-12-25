@@ -15,7 +15,8 @@ function createClient() {
     throw new Error('Supabase SDK 未加载：请检查网络或 CDN 是否可访问');
   }
   return lib.createClient(SUPABASE.url, SUPABASE.key, {
-    auth: { persistSession: false, autoRefreshToken: false }
+    /* GitHub OAuth 回跳、验证码登录都要靠 SDK 保存会话，故开启持久化 */
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
 }
 
