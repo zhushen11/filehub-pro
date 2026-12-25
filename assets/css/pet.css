@@ -108,6 +108,31 @@
   pointer-events: none;
 }
 
+/* 立绘加载失败：显示爪印占位，而不是破图方框 */
+.pet-body.is-broken .pet-img {
+  visibility: hidden;
+}
+
+.pet-body.is-broken::before {
+  content: '🐟';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--pet-size) * 0.46);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}
+
+/* 雪碧图拿不到时，跳舞退化为静态立绘 + 蹦跳 */
+#pet-root.no-sprite[data-mode='dance'] .pet-sprite {
+  display: none;
+}
+
+#pet-root.no-sprite[data-mode='dance'] .pet-img {
+  opacity: 1;
+}
+
 /* 在线人数角标 */
 .pet-badge {
   position: absolute;

@@ -241,6 +241,30 @@ function closePanel() {
   refreshTimer = null;
 }
 
+/* ---------------- 素材兜底 ----------------
+ * GitHub Pages 偶发 503，一张图没下来就会变成“破图方框”，
+ * 这里先带 cache-buster 重试一次，仍失败才降级成爪印占位，绝不留破图。
+ * 舞蹈雪碧图同理：拿不到就退回静态立绘 + 蹦跳，不至于整只消失。
+ */
+function bindPetImageFallback() {
+  const img = $('.pet-img', root);
+  if (img) {
+    let retried = false;
+    img.addEventListener('error', () => {
+      if (!retried) {
+        retried = true;
+        img.src = 'assets/img/pet/xiaoyu.webp?r=' + Date.now();
+        return;
+      }
+      petEl.classList.add('is-broken');
+    });
+  }
+
+  const probe = new Image();
+  probe.onerror = () => root.classList.add('no-sprite');
+  probe.src = 'assets/img/pet/dance.webp';
+}
+
 /* ---------------- 拖拽 ---------------- */
 function bindDrag() {
   petEl.addEventListener('pointerdown', (event) => {
@@ -338,6 +362,7 @@ export function mountPet() {
     if (type === 'speech') showBubble(state.speech);
   });
 
+  bindPetImageFallback();
   bindDrag();
 
   petEl.addEventListener('dblclick', openPanel);

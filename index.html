@@ -6,6 +6,19 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>文件管理平台</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
+<link rel="preload" as="image" href="assets/img/pet/xiaoyu.webp">
+<!-- 预加载首屏模块链，减少移动网络下的串行请求波次 -->
+<link rel="modulepreload" href="assets/js/app.js">
+<link rel="modulepreload" href="assets/js/config.js">
+<link rel="modulepreload" href="assets/js/utils.js">
+<link rel="modulepreload" href="assets/js/core/store.js">
+<link rel="modulepreload" href="assets/js/data/client.js">
+<link rel="modulepreload" href="assets/js/services/authService.js">
+<link rel="modulepreload" href="assets/js/services/fileService.js">
+<link rel="modulepreload" href="assets/js/services/monitorService.js">
+<link rel="modulepreload" href="assets/js/ui/navUI.js">
+<link rel="modulepreload" href="assets/js/ui/filesUI.js">
+<link rel="modulepreload" href="assets/js/pet/petUI.js">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
