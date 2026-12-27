@@ -10,6 +10,7 @@
    ============================================================ */
 
 import * as supabaseAuth from './supabaseAuth.js';
+import { db } from '../data/client.js';
 import * as profileRepo from '../data/profileRepo.js';
 import { setSession, state, emit } from '../core/store.js';
 import { is, toAccountEmail, normalizePhoneAccount } from '../utils.js';
@@ -106,6 +107,28 @@ async function signUpAccount(account, password, confirm, method) {
   if (!email) throw new Error('请输入账号');
   if (!is.password(password)) throw new Error('密码 6 位以上，只能用数字和字母');
   if (password !== confirm) throw new Error('两次输入的密码不一致');
+
+  /* 首选：由数据库函数直接建号并视为已验证，跳过"发确认邮件 → 无法登录"的坑。
+     Supabase 的 Confirm email 开着时，signUp 会尝试发信、发不出就限流，
+     注册永远走不通；这里改用 security definer 函数落库，注册即可登录。 */
+  const { error } = await db.rpc('fh_register', {
+    p_name: account,
+    p_password: password,
+    p_email: email
+  });
+  if (!error) {
+    return adopt(await supabaseAuth.signInPassword(email, password), method);
+  }
+
+  const msg = String(error.message || '');
+  if (/该账号已存在|already registered|duplicate/i.test(msg)) {
+    throw new Error('这个账号已经被注册了，换一个名字吧');
+  }
+  if (/至少|不能为空/.test(msg)) throw new Error(msg);
+  /* 函数还没部署（老项目）：回退到原生注册，行为与之前一致 */
+  if (!/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) {
+    throw new Error('注册失败：' + msg);
+  }
 
   const result = await supabaseAuth.signUpPassword(email, password, account);
   if (!result?.session) {

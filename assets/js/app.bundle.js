@@ -595,6 +595,22 @@ async function signUpAccount(account, password, confirm2, method) {
   if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
   if (!is.password(password)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
+  const { error } = await db.rpc("fh_register", {
+    p_name: account,
+    p_password: password,
+    p_email: email
+  });
+  if (!error) {
+    return adopt(await signInPassword(email, password), method);
+  }
+  const msg = String(error.message || "");
+  if (/该账号已存在|already registered|duplicate/i.test(msg)) {
+    throw new Error("\u8FD9\u4E2A\u8D26\u53F7\u5DF2\u7ECF\u88AB\u6CE8\u518C\u4E86\uFF0C\u6362\u4E00\u4E2A\u540D\u5B57\u5427");
+  }
+  if (/至少|不能为空/.test(msg)) throw new Error(msg);
+  if (!/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) {
+    throw new Error("\u6CE8\u518C\u5931\u8D25\uFF1A" + msg);
+  }
   const result = await signUpPassword(email, password, account);
   if (!result?.session) {
     throw new Error("\u6CE8\u518C\u5DF2\u63D0\u4EA4\uFF0C\u4F46\u9700\u8981\u90AE\u7BB1\u786E\u8BA4\u624D\u80FD\u767B\u5F55\u3002\u8BF7\u5728 Supabase \u540E\u53F0\u5173\u95ED Confirm email\uFF0C\u6216\u6539\u7528\u300C\u90AE\u7BB1\u9A8C\u8BC1\u7801\u300D\u767B\u5F55");
