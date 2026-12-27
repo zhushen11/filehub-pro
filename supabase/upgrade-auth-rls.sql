@@ -234,7 +234,9 @@ create policy "files_auth_delete" on storage.objects
 -- ============================================================
 -- 10. 管理函数（security definer：前端没有 service_role 也能管账号）
 -- ============================================================
-create or replace function public.fh_admin_create_user(p_name text, p_password text)
+drop function if exists public.fh_admin_create_user(text, text);
+
+create or replace function public.fh_admin_create_user(p_name text, p_password text, p_email text default null)
 returns uuid
 language plpgsql
 security definer
@@ -242,7 +244,7 @@ set search_path = public, extensions
 as $$
 declare
   uid uuid := gen_random_uuid();
-  mail text := lower(p_name) || '@acct.filehub.app';
+  mail text := coalesce(nullif(lower(p_email), ''), lower(p_name) || '@acct.filehub.app');
 begin
   if not public.is_super() then
     raise exception '只有超级管理员可以新增管理员';
@@ -328,12 +330,50 @@ end;
 $$;
 
 -- 只允许登录用户调用
-revoke all on function public.fh_admin_create_user(text, text) from anon, public;
+revoke all on function public.fh_admin_create_user(text, text, text) from anon, public;
 revoke all on function public.fh_admin_set_password(uuid, text)  from anon, public;
 revoke all on function public.fh_admin_delete_user(uuid)         from anon, public;
-grant execute on function public.fh_admin_create_user(text, text) to authenticated;
+grant execute on function public.fh_admin_create_user(text, text, text) to authenticated;
 grant execute on function public.fh_admin_set_password(uuid, text)  to authenticated;
 grant execute on function public.fh_admin_delete_user(uuid)         to authenticated;
+
+-- ============================================================
+-- 10.5 迁移旧账号：users 表里原来的超级管理员 123456（密码 123456）
+--      旧表存的是不可逆哈希，没法直接搬，所以用你告知的明文重建一个 Auth 账号。
+--      如果不需要，把这一整段 do 删掉再执行。
+-- ============================================================
+do $$
+declare
+  uid  uuid := gen_random_uuid();
+  mail text := '123456@acct.filehub.app';
+begin
+  if to_regclass('public.users') is not null
+     and exists (select 1 from public.users where username = '123456')
+     and not exists (select 1 from auth.users where email = mail) then
+
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
+      confirmation_token, email_change, email_change_token_new, recovery_token
+    ) values (
+      '00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', mail,
+      extensions.crypt('123456', extensions.gen_salt('bf')), now(), now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      jsonb_build_object('user_name', '123456'), '', '', '', ''
+    );
+
+    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (gen_random_uuid(), uid, uid::text,
+            jsonb_build_object('sub', uid::text, 'email', mail, 'email_verified', true),
+            'email', now(), now(), now());
+
+    insert into public.profiles (id, email, display_name, role)
+    values (uid, mail, '123456', 'super')
+    on conflict (id) do update set role = 'super', display_name = excluded.display_name;
+
+    raise notice '已重建超管账号 123456，密码 123456';
+  end if;
+end $$;
 
 -- ============================================================
 -- 11. 验收查询：跑完看这几行

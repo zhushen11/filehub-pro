@@ -353,12 +353,12 @@
 
     <div id="form-reg" class="hidden">
       <div class="space-y-4">
-        <div><label class="text-sm text-slate-400">用户名或手机号（3-20位字母/数字/_）</label><input id="reg-user" class="input-dark mt-1.5" placeholder="设置用户名"></div>
-        <div><label class="text-sm text-slate-400">密码（至少6位）</label><input id="reg-pass" type="password" class="input-dark mt-1.5" placeholder="设置密码"></div>
+        <div><label class="text-sm text-slate-400">用户名 / 手机号（3-20 位，中文、拼音或数字）</label><input id="reg-user" class="input-dark mt-1.5" placeholder="设置用户名"></div>
+        <div><label class="text-sm text-slate-400">密码（6-20 位，数字和字母）</label><input id="reg-pass" type="password" class="input-dark mt-1.5" placeholder="设置密码"></div>
         <div><label class="text-sm text-slate-400">确认密码</label><input id="reg-pass2" type="password" class="input-dark mt-1.5" placeholder="再次输入密码"></div>
         <div id="reg-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
         <button id="btn-reg" class="btn-primary w-full !py-3 text-base tracking-widest">注 册</button>
-        <div class="text-center text-xs text-slate-500">注册即成为普通用户 · 可上传和管理自己的文件<br>填 11 位手机号即用手机号当账号</div>
+        <div class="text-center text-xs text-slate-500">注册即成为普通用户 · 可上传和管理自己的文件<br>账号支持中文 / 拼音 / 数字，填 11 位手机号即用手机号当账号</div>
       </div>
     </div>
   </div>
@@ -369,8 +369,8 @@
   <div class="modal-box fade-in">
     <h3 class="font-bold text-lg text-white mb-5"><i class="fa fa-user-plus text-indigo-400 mr-2"></i>新增管理员</h3>
     <div class="space-y-4">
-      <div><label class="text-sm text-slate-400">账号</label><input id="au-user" class="input-dark mt-1.5" placeholder="3-20位字母/数字/_"></div>
-      <div><label class="text-sm text-slate-400">初始密码</label><input id="au-pass" type="password" class="input-dark mt-1.5" placeholder="至少6位"></div>
+      <div><label class="text-sm text-slate-400">账号（中文 / 拼音 / 数字，至少 3 位）</label><input id="au-user" class="input-dark mt-1.5" placeholder="例如 zhangsan 或 张三"></div>
+      <div><label class="text-sm text-slate-400">初始密码（6-20 位数字或字母）</label><input id="au-pass" type="password" class="input-dark mt-1.5" placeholder="例如 12345678"></div>
       <div class="p-3 rounded-xl bg-white/5 text-xs text-slate-400"><i class="fa fa-lock text-amber-400 mr-1"></i>新账号为<strong class="text-slate-200">普通管理员</strong>，可管理全部文件，无用户管理与超级权限。</div>
       <div id="au-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
       <div class="flex gap-3 pt-1">

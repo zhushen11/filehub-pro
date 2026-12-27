@@ -5,7 +5,7 @@
    不依赖 DOM 之外的任何模块，也不持有状态。
    ============================================================ */
 
-import { TYPE_EXT } from './config.js';
+import { TYPE_EXT, AUTH } from './config.js';
 
 /* ---------- DOM 便捷选择 ---------- */
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -59,11 +59,46 @@ export function fileKindOf(name) {
 }
 
 /* ---------- 校验 ---------- */
+/* ---------- 输入校验 ----------
+ * 用户名：中文 / 拼音字母 / 数字 / 下划线，3-20 个字符
+ * 密码：只允许数字和字母（拼音），6-20 位
+ */
+export const ACCOUNT_RE = /^[\u4e00-\u9fa5A-Za-z0-9_]{3,20}$/;
+export const PASSWORD_RE = /^[A-Za-z0-9]{6,20}$/;
+
 export const is = {
-  username: (v) => /^[a-zA-Z0-9_]{3,20}$/.test(v),
-  password: (v) => typeof v === 'string' && v.length >= 6,
+  username: (v) => ACCOUNT_RE.test(v),
+  password: (v) => typeof v === 'string' && PASSWORD_RE.test(v),
   url: (v) => /^(https?:\/\/|\/|[\w-]+\.html?$|#)/i.test(v)
 };
+
+/* ---------- 账号 → 内部邮箱 ----------
+ * Supabase Auth 只认邮箱，所以把「中文名 / 拼音 / 数字 / 手机号」映射成固定域名邮箱：
+ *   · 纯 ASCII 账号 → 原样小写
+ *   · 中文等非 ASCII → u + 稳定哈希（同一个人每次算出的地址一致）
+ *   · 11 位手机号     → 手机号专属域
+ */
+export function normalizePhoneAccount(input) {
+  let raw = String(input || '').replace(/[\s\-()]/g, '');
+  if (raw.startsWith('+86')) raw = raw.slice(3);
+  else if (raw.startsWith('0086')) raw = raw.slice(4);
+  else if (raw.startsWith('86') && raw.length === 13) raw = raw.slice(2);
+  return raw;
+}
+
+export function isAsciiAccount(name) {
+  return /^[a-z0-9._-]{3,20}$/i.test(String(name || ''));
+}
+
+export function toAccountEmail(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return '';
+  if (raw.includes('@')) return raw.toLowerCase();
+  const phone = normalizePhoneAccount(raw);
+  if (/^1[3-9]\d{9}$/.test(phone)) return `${phone}@${AUTH.phoneDomain}`;
+  if (isAsciiAccount(raw)) return `${raw.toLowerCase()}@${AUTH.accountDomain}`;
+  return `u${hashPassword('fh:' + raw)}@${AUTH.accountDomain}`;
+}
 
 /* ---------- 密码散列 ----------
  * 保留原有算法（与线上数据兼容）：非加密用途，仅用于"避免明文入库"。

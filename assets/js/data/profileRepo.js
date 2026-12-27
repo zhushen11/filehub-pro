@@ -9,6 +9,7 @@
    ============================================================ */
 
 import { db, T, unwrap } from './client.js';
+import { toAccountEmail } from '../utils.js';
 
 const NEED_SQL = '该功能需要先在 Supabase 执行升级脚本 upgrade-auth-rls.sql';
 
@@ -96,7 +97,9 @@ export async function updateRole(uid, role) {
 
 /** 超管：新建管理员账号（security definer 函数代建 auth 用户） */
 export async function createAdmin(name, password) {
-  return rpc('fh_admin_create_user', { p_name: name, p_password: password }, '新增管理员');
+  /* 前端先把用户名算成内部邮箱再传过去：中文名在 SQL 里没有相同的哈希算法 */
+  const email = toAccountEmail(name);
+  return rpc('fh_admin_create_user', { p_name: name, p_password: password, p_email: email }, '新增管理员');
 }
 
 /** 超管：重置某人密码 */

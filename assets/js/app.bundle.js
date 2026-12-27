@@ -177,11 +177,45 @@ function fileKindOf(name) {
   }
   return "other";
 }
+var ACCOUNT_RE = /^[\u4e00-\u9fa5A-Za-z0-9_]{3,20}$/;
+var PASSWORD_RE = /^[A-Za-z0-9]{6,20}$/;
 var is = {
-  username: (v) => /^[a-zA-Z0-9_]{3,20}$/.test(v),
-  password: (v) => typeof v === "string" && v.length >= 6,
+  username: (v) => ACCOUNT_RE.test(v),
+  password: (v) => typeof v === "string" && PASSWORD_RE.test(v),
   url: (v) => /^(https?:\/\/|\/|[\w-]+\.html?$|#)/i.test(v)
 };
+function normalizePhoneAccount(input) {
+  let raw = String(input || "").replace(/[\s\-()]/g, "");
+  if (raw.startsWith("+86")) raw = raw.slice(3);
+  else if (raw.startsWith("0086")) raw = raw.slice(4);
+  else if (raw.startsWith("86") && raw.length === 13) raw = raw.slice(2);
+  return raw;
+}
+function isAsciiAccount(name) {
+  return /^[a-z0-9._-]{3,20}$/i.test(String(name || ""));
+}
+function toAccountEmail(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  if (raw.includes("@")) return raw.toLowerCase();
+  const phone = normalizePhoneAccount(raw);
+  if (/^1[3-9]\d{9}$/.test(phone)) return `${phone}@${AUTH.phoneDomain}`;
+  if (isAsciiAccount(raw)) return `${raw.toLowerCase()}@${AUTH.accountDomain}`;
+  return `u${hashPassword("fh:" + raw)}@${AUTH.accountDomain}`;
+}
+function hashPassword(str) {
+  let h1 = 3735928559;
+  let h2 = 1103547991;
+  const text = String(str ?? "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+}
 function debounce(fn, ms = 300) {
   let timer2 = null;
   return function debounced(...args) {
@@ -479,7 +513,8 @@ async function updateRole(uid, role) {
   return true;
 }
 async function createAdmin(name, password) {
-  return rpc("fh_admin_create_user", { p_name: name, p_password: password }, "\u65B0\u589E\u7BA1\u7406\u5458");
+  const email = toAccountEmail(name);
+  return rpc("fh_admin_create_user", { p_name: name, p_password: password, p_email: email }, "\u65B0\u589E\u7BA1\u7406\u5458");
 }
 async function resetPassword(uid, password) {
   return rpc("fh_admin_set_password", { p_uid: uid, p_password: password }, "\u91CD\u7F6E\u5BC6\u7801");
@@ -508,22 +543,6 @@ function restoreSession() {
 }
 function currentSession2() {
   return state.session;
-}
-function normalizePhoneAccount(input) {
-  let raw = String(input || "").replace(/[\s\-()]/g, "");
-  if (raw.startsWith("+86")) raw = raw.slice(3);
-  else if (raw.startsWith("0086")) raw = raw.slice(4);
-  else if (raw.startsWith("86") && raw.length === 13) raw = raw.slice(2);
-  return raw;
-}
-function toAccountEmail(input) {
-  const raw = String(input || "").trim();
-  if (!raw) return "";
-  if (raw.includes("@")) return raw.toLowerCase();
-  const phone = normalizePhoneAccount(raw);
-  if (/^1[3-9]\d{9}$/.test(phone)) return `${phone}@${AUTH.phoneDomain}`;
-  const local = raw.toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  return local ? `${local}@${AUTH.accountDomain}` : "";
 }
 function assertPhone(phone) {
   if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684 11 \u4F4D\u624B\u673A\u53F7");
@@ -573,7 +592,7 @@ async function loginByPhone(phone, password) {
 async function signUpAccount(account, password, confirm2, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (!is.password(password)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
   const result = await signUpPassword(email, password, account);
   if (!result?.session) {
@@ -583,7 +602,7 @@ async function signUpAccount(account, password, confirm2, method) {
 }
 async function register(username, password, confirm2) {
   const name = String(username || "").trim();
-  if (!is.username(name)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
+  if (!is.username(name)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
   return signUpAccount(name, password, confirm2, "password");
 }
 async function sendEmailCode(email) {
@@ -626,7 +645,7 @@ async function logout() {
 async function changePassword(oldPassword, newPassword, confirm2) {
   const session = currentSession2();
   if (!session) throw new Error("\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-  if (!is.password(newPassword)) throw new Error("\u65B0\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (!is.password(newPassword)) throw new Error("\u65B0\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (newPassword !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u65B0\u5BC6\u7801\u4E0D\u4E00\u81F4");
   if (session.email && session.method !== "github" && session.method !== "email") {
     await signInPassword(session.email, oldPassword);
@@ -748,8 +767,8 @@ function findTarget(username) {
 async function createAdmin2(username, password) {
   if (!canCreateAdmin(state.session)) throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u65B0\u589E\u7BA1\u7406\u5458");
   const name = String(username || "").trim();
-  if (!is.username(name)) throw new Error("\u8D26\u53F7\u9700 3-20 \u4F4D\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (!is.username(name)) throw new Error("\u8D26\u53F7\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
+  if (!is.password(password)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (state.users.some((u) => u.username.toLowerCase() === name.toLowerCase())) throw new Error("\u8BE5\u8D26\u53F7\u5DF2\u5B58\u5728");
   await createAdmin(name, password);
   await refreshUsers();
@@ -758,7 +777,7 @@ async function createAdmin2(username, password) {
 async function resetPassword2(username, newPassword) {
   const target = findTarget(username);
   if (!canResetPassword(target, state.session)) throw new Error("\u65E0\u6743\u9650\u91CD\u7F6E\u8BE5\u8D26\u53F7\u5BC6\u7801");
-  if (!is.password(newPassword)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (!is.password(newPassword)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   await resetPassword(target.uid, newPassword);
   emit("users:password-reset", { username });
 }

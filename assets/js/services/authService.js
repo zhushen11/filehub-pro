@@ -12,7 +12,7 @@
 import * as supabaseAuth from './supabaseAuth.js';
 import * as profileRepo from '../data/profileRepo.js';
 import { setSession, state, emit } from '../core/store.js';
-import { is } from '../utils.js';
+import { is, toAccountEmail, normalizePhoneAccount } from '../utils.js';
 import { STORAGE_KEYS, ROLE, AUTH } from '../config.js';
 
 const KEY = STORAGE_KEYS.session;
@@ -41,27 +41,8 @@ export function currentSession() {
   return state.session;
 }
 
-/* ---------- 账号 → 内部邮箱 ----------
- * 用户名 / 手机号不是邮箱，Supabase Auth 只认邮箱或手机号，
- * 所以本地映射成固定域名的内部邮箱（用户完全无感）。
- */
-export function normalizePhoneAccount(input) {
-  let raw = String(input || '').replace(/[\s\-()]/g, '');
-  if (raw.startsWith('+86')) raw = raw.slice(3);
-  else if (raw.startsWith('0086')) raw = raw.slice(4);
-  else if (raw.startsWith('86') && raw.length === 13) raw = raw.slice(2);
-  return raw;
-}
-
-export function toAccountEmail(input) {
-  const raw = String(input || '').trim();
-  if (!raw) return '';
-  if (raw.includes('@')) return raw.toLowerCase();
-  const phone = normalizePhoneAccount(raw);
-  if (/^1[3-9]\d{9}$/.test(phone)) return `${phone}@${AUTH.phoneDomain}`;
-  const local = raw.toLowerCase().replace(/[^a-z0-9._-]/g, '');
-  return local ? `${local}@${AUTH.accountDomain}` : '';
-}
+/* ---------- 账号 → 内部邮箱（实现统一在 utils，支持中文/拼音/数字/手机号） ---------- */
+export { toAccountEmail, normalizePhoneAccount };
 
 function assertPhone(phone) {
   if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error('请输入正确的 11 位手机号');
@@ -123,7 +104,7 @@ export async function loginByPhone(phone, password) {
 async function signUpAccount(account, password, confirm, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error('请输入账号');
-  if (!is.password(password)) throw new Error('密码至少 6 位');
+  if (!is.password(password)) throw new Error('密码 6-20 位，只能用数字和字母');
   if (password !== confirm) throw new Error('两次输入的密码不一致');
 
   const result = await supabaseAuth.signUpPassword(email, password, account);
@@ -135,7 +116,7 @@ async function signUpAccount(account, password, confirm, method) {
 
 export async function register(username, password, confirm) {
   const name = String(username || '').trim();
-  if (!is.username(name)) throw new Error('用户名需 3-20 位字母 / 数字 / 下划线');
+  if (!is.username(name)) throw new Error('用户名需 3-20 位，可用中文 / 拼音字母 / 数字 / 下划线');
   return signUpAccount(name, password, confirm, 'password');
 }
 
@@ -210,7 +191,7 @@ export async function logout() {
 export async function changePassword(oldPassword, newPassword, confirm) {
   const session = currentSession();
   if (!session) throw new Error('会话已失效，请重新登录');
-  if (!is.password(newPassword)) throw new Error('新密码至少 6 位');
+  if (!is.password(newPassword)) throw new Error('新密码 6-20 位，只能用数字和字母');
   if (newPassword !== confirm) throw new Error('两次输入的新密码不一致');
 
   /* 内部邮箱账号先验旧密码，避免会话被劫持后直接改密 */
