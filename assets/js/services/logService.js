@@ -51,6 +51,8 @@ function pushLocal(entry) {
 export async function add(msg, type = 'info') {
   const username = state.session?.username || '游客';
   pushLocal({ t: nowClock(), msg: `[${username}] ${msg}`, type });
+  /* 游客只在本机显示，不落库：日志表已关闭匿名写入 */
+  if (!state.session) return;
   markPending(username, msg);
   try {
     await logRepo.append({ msg, type, username });

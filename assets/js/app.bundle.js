@@ -1211,6 +1211,7 @@ function pushLocal(entry) {
 async function add(msg, type = "info") {
   const username = state.session?.username || "\u6E38\u5BA2";
   pushLocal({ t: nowClock(), msg: `[${username}] ${msg}`, type });
+  if (!state.session) return;
   markPending(username, msg);
   try {
     await append({ msg, type, username });
@@ -1257,36 +1258,27 @@ async function purgeIfAllowed() {
   }
 }
 
-// assets/js/data/userRepo.js
-var TABLE4 = T.users;
-async function ping() {
-  countRequest();
-  const { error } = await db.from(TABLE4).select("username", { count: "exact", head: true });
-  if (error) throw error;
-  return true;
-}
-
 // assets/js/data/presenceRepo.js
-var TABLE5 = T.presence;
+var TABLE4 = T.presence;
 async function touch(vid, username) {
   countRequest();
-  const { error } = await db.from(TABLE5).upsert({ vid, username, last_active: (/* @__PURE__ */ new Date()).toISOString() });
+  const { error } = await db.from(TABLE4).upsert({ vid, username, last_active: (/* @__PURE__ */ new Date()).toISOString() });
   if (error) console.warn("[presenceRepo] \u5FC3\u8DF3\u5199\u5165\u5931\u8D25:", error.message);
 }
 async function pruneBefore(isoTime) {
   countRequest();
-  const { error } = await db.from(TABLE5).delete().lt("last_active", isoTime);
+  const { error } = await db.from(TABLE4).delete().lt("last_active", isoTime);
   if (error) console.warn("[presenceRepo] \u8FC7\u671F\u4F1A\u8BDD\u6E05\u7406\u5931\u8D25:", error.message);
 }
 async function list3(cutoffIso) {
   countRequest();
-  const { data, error } = await db.from(TABLE5).select("vid,username,last_active").gt("last_active", cutoffIso).order("last_active", { ascending: false }).limit(50);
+  const { data, error } = await db.from(TABLE4).select("vid,username,last_active").gt("last_active", cutoffIso).order("last_active", { ascending: false }).limit(50);
   if (error) throw error;
   return data || [];
 }
 async function count() {
   countRequest();
-  const { count: total, error } = await db.from(TABLE5).select("vid", { count: "exact", head: true });
+  const { count: total, error } = await db.from(TABLE4).select("vid", { count: "exact", head: true });
   if (error) throw error;
   return total || 0;
 }
@@ -1296,12 +1288,17 @@ var SERIES_LENGTH = 20;
 var latencySeries = [];
 var availabilitySeries = [];
 var visitorId = "";
-async function ping2() {
+async function pingDb() {
+  const { error } = await db.from(T.settings).select("key", { count: "exact", head: true });
+  if (error) throw error;
+  return true;
+}
+async function ping() {
   const started = performance.now();
   let ready = false;
   let status = "\u65E0\u6CD5\u8FDE\u63A5";
   try {
-    await withTimeout(ping(), TIMING.requestTimeout, "\u8FDE\u63A5\u8D85\u65F6");
+    await withTimeout(pingDb(), TIMING.requestTimeout, "\u8FDE\u63A5\u8D85\u65F6");
     ready = true;
     status = "\u5DF2\u8FDE\u63A5";
   } catch (err) {
@@ -3075,7 +3072,7 @@ function navigate(view) {
       break;
     case "dashboard":
       renderDashboard();
-      ping2().catch(() => {
+      ping().catch(() => {
       });
       refreshOnline().catch(() => {
       });
@@ -3128,7 +3125,7 @@ function startTimers() {
     if (state.ui.view === "dashboard") tickUptime();
   }, TIMING.uptime);
   setInterval(() => {
-    if (state.ui.view === "dashboard") ping2().catch(() => {
+    if (state.ui.view === "dashboard") ping().catch(() => {
     });
   }, TIMING.ping);
   setInterval(() => {
@@ -3186,7 +3183,7 @@ async function boot() {
     await loadAll();
     await pull();
     subscribeRealtime();
-    await ping2();
+    await ping();
     touchPresence().catch(() => {
     });
     renderNav();

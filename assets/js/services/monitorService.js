@@ -7,7 +7,7 @@
    - 采样序列（交给 UI 画折线）
    ============================================================ */
 
-import * as userRepo from '../data/userRepo.js';
+import { db, T } from '../data/client.js';
 import * as presenceRepo from '../data/presenceRepo.js';
 import { state, patchMetrics } from '../core/store.js';
 import { withTimeout } from '../utils.js';
@@ -18,14 +18,23 @@ const latencySeries = [];
 const availabilitySeries = [];
 let visitorId = '';
 
-/* ---------- 延迟探测 ---------- */
+/* ---------- 延迟探测 ----------
+ * 用 settings 表做探活：游客也有读权限，且不会暴露任何账号数据。
+ * （旧版查 users 表，该表已被 RLS 彻底关闭。）
+ */
+async function pingDb() {
+  const { error } = await db.from(T.settings).select('key', { count: 'exact', head: true });
+  if (error) throw error;
+  return true;
+}
+
 export async function ping() {
   const started = performance.now();
   let ready = false;
   let status = '无法连接';
 
   try {
-    await withTimeout(userRepo.ping(), TIMING.requestTimeout, '连接超时');
+    await withTimeout(pingDb(), TIMING.requestTimeout, '连接超时');
     ready = true;
     status = '已连接';
   } catch (err) {
