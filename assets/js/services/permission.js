@@ -49,6 +49,13 @@ export function canDeleteFile(file, session, users = []) {
   return ownerRole === ROLE.USER;
 }
 
+/* ---------- 公开展示（游客可见） ----------
+ * 只有管理员以上能把文件设为"对外展示"；游客视角只看到这份清单。
+ */
+export function canFeatureFile(session) {
+  return isAdmin(session);
+}
+
 /* ---------- 用户 ---------- */
 export function canAccessUserAdmin(session) {
   return isAdmin(session);
@@ -75,6 +82,14 @@ export function canDeleteUser(targetUser, session) {
   return false;
 }
 
+/** 能否改别人的角色：只有超管，且不能动自己 / 其他超管 */
+export function canChangeRole(targetUser, session) {
+  if (!session || !targetUser) return false;
+  if (!isSuper(session)) return false;
+  if (targetUser.username === session.username) return false;
+  return targetUser.role !== ROLE.SUPER;
+}
+
 /** 用户列表的可见范围：超管全量，管理员只看普通用户 */
 export function visibleUsers(users, session) {
   if (isSuper(session)) return users;
@@ -86,8 +101,10 @@ export function visibleUsers(users, session) {
 export function canAccessView(view, session) {
   switch (view) {
     case 'files':
-    case 'dashboard':
       return true;
+    case 'dashboard':
+      /* 运行状态含在线用户、日志等，游客不开放 */
+      return isLoggedIn(session);
     case 'admin':
     case 'settings':
       return isLoggedIn(session);

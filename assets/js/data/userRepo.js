@@ -81,6 +81,14 @@ export async function updatePassword(username, passHash) {
   );
 }
 
+export async function updateRole(username, role) {
+  countRequest();
+  unwrap(
+    await db.from(TABLE).update({ role }).eq('username', username),
+    '更新角色失败'
+  );
+}
+
 export async function remove(username) {
   countRequest();
   unwrap(await db.from(TABLE).delete().eq('username', username), '删除账号失败');

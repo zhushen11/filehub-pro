@@ -21,6 +21,7 @@ export function renderNav() {
   const session = state.session;
   const logged = isLoggedIn(session);
 
+  toggle('nav-dashboard', logged);
   toggle('nav-admin-files', logged);
   toggle('nav-settings', logged);
   toggle('nav-users', isAdmin(session));

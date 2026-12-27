@@ -7,7 +7,8 @@
 
 import * as settingsRepo from '../data/settingsRepo.js';
 import { state, setSettings } from '../core/store.js';
-import { PRESET_BGS, LIMITS, STORAGE_KEYS } from '../config.js';
+import { PRESET_BGS, LIMITS, STORAGE_KEYS, SETTINGS_KEYS } from '../config.js';
+import { canFeatureFile } from './permission.js';
 
 const DEFAULT_BG = PRESET_BGS[0].css;
 
@@ -78,6 +79,33 @@ export function applyBackground() {
     body.style.backgroundImage = '';
     body.style.background = bg;
   }
+}
+
+/* ---------- 公开展示清单 ----------
+ * value 是文件 id 数组，存在 settings 表，游客可读、只有管理员能改。
+ */
+export function featuredIds() {
+  return Array.isArray(state.settings.featured) ? state.settings.featured : [];
+}
+
+export function isFeatured(fileId) {
+  return featuredIds().includes(fileId);
+}
+
+export async function setFeatured(fileId, on) {
+  if (!canFeatureFile(state.session)) throw new Error('仅管理员可设置对外展示');
+  const id = String(fileId || '');
+  if (!id) throw new Error('文件不存在');
+
+  const current = featuredIds();
+  const next = on
+    ? (current.includes(id) ? current : [...current, id])
+    : current.filter((x) => x !== id);
+  if (next.length === current.length && on === current.includes(id)) return current;
+
+  await settingsRepo.save(SETTINGS_KEYS.featured, next);
+  setSettings({ ...state.settings, featured: next });
+  return next;
 }
 
 /* ---------- 自定义导航 ---------- */

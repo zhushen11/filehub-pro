@@ -119,6 +119,11 @@ var TYPE_LABEL = {
   other: "\u5176\u4ED6"
 };
 var ROLE = { SUPER: "super", ADMIN: "admin", USER: "user" };
+var SETTINGS_KEYS = {
+  featured: "featured_files",
+  navLinks: "nav_links",
+  globalBg: "global_bg"
+};
 var VIEWS = ["files", "dashboard", "admin", "users", "navs", "settings"];
 var PRESET_BGS = [
   { name: "\u6DF1\u9083\u84DD\u7D2B", css: "linear-gradient(135deg,#0f172a,#1e1b4b 50%,#312e81)" },
@@ -226,7 +231,7 @@ var state = {
   /* 数据快照 */
   users: [],
   files: [],
-  settings: { globalBg: "", navLinks: [] },
+  settings: { globalBg: "", navLinks: [], featured: [] },
   /* 运行指标 */
   metrics: {
     latency: 0,
@@ -281,7 +286,7 @@ function setFiles(files2) {
   emit("files:changed", files2);
 }
 function setSettings(settings) {
-  state.settings = Object.assign({ globalBg: "", navLinks: [] }, settings);
+  state.settings = Object.assign({ globalBg: "", navLinks: [], featured: [] }, settings);
   const sig = sign(state.settings);
   if (sig === signatures.settings) return;
   signatures.settings = sig;
@@ -381,6 +386,13 @@ async function updatePassword(username, passHash) {
   unwrap(
     await db.from(TABLE).update({ pass_hash: passHash }).eq("username", username),
     "\u66F4\u65B0\u5BC6\u7801\u5931\u8D25"
+  );
+}
+async function updateRole(username, role) {
+  countRequest();
+  unwrap(
+    await db.from(TABLE).update({ role }).eq("username", username),
+    "\u66F4\u65B0\u89D2\u8272\u5931\u8D25"
   );
 }
 async function remove(username) {
@@ -644,6 +656,9 @@ function canDeleteFile(file, session, users = []) {
   const ownerRole = owner ? owner.role : ROLE.USER;
   return ownerRole === ROLE.USER;
 }
+function canFeatureFile(session) {
+  return isAdmin(session);
+}
 function canCreateAdmin(session) {
   return isSuper(session);
 }
@@ -661,6 +676,12 @@ function canDeleteUser(targetUser, session) {
   if (session.role === ROLE.ADMIN) return targetUser.role === ROLE.USER;
   return false;
 }
+function canChangeRole(targetUser, session) {
+  if (!session || !targetUser) return false;
+  if (!isSuper(session)) return false;
+  if (targetUser.username === session.username) return false;
+  return targetUser.role !== ROLE.SUPER;
+}
 function visibleUsers(users, session) {
   if (isSuper(session)) return users;
   if (session?.role === ROLE.ADMIN) return users.filter((u) => u.role === ROLE.USER);
@@ -669,8 +690,9 @@ function visibleUsers(users, session) {
 function canAccessView(view, session) {
   switch (view) {
     case "files":
-    case "dashboard":
       return true;
+    case "dashboard":
+      return isLoggedIn(session);
     case "admin":
     case "settings":
       return isLoggedIn(session);
@@ -709,6 +731,16 @@ async function resetPassword(username, newPassword) {
   if (!is.password(newPassword)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
   await updatePassword(username, hashPassword(newPassword));
   emit("users:password-reset", { username });
+}
+async function setRole(username, role) {
+  const target = state.users.find((u) => u.username === username);
+  if (!target) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+  if (role !== ROLE.ADMIN && role !== ROLE.USER) throw new Error("\u89D2\u8272\u53EA\u80FD\u662F\u7BA1\u7406\u5458\u6216\u666E\u901A\u7528\u6237");
+  if (!canChangeRole(target, state.session)) throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u8C03\u6574\u89D2\u8272");
+  if (target.role === role) return;
+  await updateRole(username, role);
+  await refreshUsers();
+  emit("users:role-changed", { username, role });
 }
 async function removeUser(username) {
   const target = state.users.find((u) => u.username === username);
@@ -767,131 +799,18 @@ function thumbUrl(file, width = 480, height = 320) {
   return publicUrl(file.id, { width, height });
 }
 
-// assets/js/services/fileService.js
-async function refreshFiles() {
-  const files2 = await list2();
-  setFiles(files2);
-  return files2;
-}
-function queryFiles({ keyword = "", type = "all", sort = "new" } = {}) {
-  const kw = keyword.trim().toLowerCase();
-  const list4 = state.files.filter((f) => {
-    const matchKw = !kw || f.name.toLowerCase().includes(kw);
-    const matchType = type === "all" || f.type === type;
-    return matchKw && matchType;
-  });
-  const sorters = {
-    new: (a, b) => b.time.localeCompare(a.time),
-    old: (a, b) => a.time.localeCompare(b.time),
-    name: (a, b) => a.name.localeCompare(b.name),
-    size: (a, b) => b.size - a.size
-  };
-  return list4.sort(sorters[sort] || sorters.new);
-}
-function stats() {
-  const files2 = state.files;
-  return {
-    count: files2.length,
-    totalSize: files2.reduce((sum, f) => sum + (f.size || 0), 0)
-  };
-}
-function typeDistribution() {
-  const counter = { image: 0, video: 0, text: 0, doc: 0, other: 0 };
-  state.files.forEach((f) => {
-    counter[f.type] = (counter[f.type] || 0) + 1;
-  });
-  return counter;
-}
-function findById(id) {
-  return state.files.find((f) => f.id === id) || null;
-}
-function previewUrl(file) {
-  return publicUrl(file.id);
-}
-function thumbnailUrl(file) {
-  return thumbUrl(file);
-}
-async function uploadFiles(files2, hooks = {}) {
-  const session = state.session;
-  if (!session) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u4E0A\u4F20\u6587\u4EF6");
-  const list4 = Array.from(files2 || []);
-  let uploaded = 0;
-  for (const file of list4) {
-    if (file.size > LIMITS.maxFileSize) {
-      hooks.onError?.(file, new Error("\u8D85\u8FC7 500MB \u5355\u6587\u4EF6\u4E0A\u9650"));
-      continue;
-    }
-    const path = buildObjectPath(file);
-    hooks.onStart?.(file, path);
-    try {
-      hooks.onProgress?.(file, 15);
-      await uploadObject(path, file);
-      hooks.onProgress?.(file, 75);
-      await insert({
-        id: path,
-        name: file.name,
-        size: file.size,
-        type: fileKindOf(file.name),
-        uploader: session.username
-      });
-      hooks.onProgress?.(file, 100);
-      hooks.onDone?.(file, path);
-      uploaded += 1;
-    } catch (err) {
-      hooks.onError?.(file, err);
-    }
-  }
-  if (uploaded) await refreshFiles();
-  return uploaded;
-}
-async function deleteFile(file) {
-  if (!file) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
-  if (!canDeleteFile(file, state.session, state.users)) throw new Error("\u65E0\u6743\u9650\u5220\u9664\u8BE5\u6587\u4EF6");
-  await removeRecord(file.id);
-  setFiles(state.files.filter((f) => f.id !== file.id));
-  try {
-    await withTimeout(removeObject(file.id), TIMING.requestTimeout, "\u5BF9\u8C61\u5220\u9664\u8D85\u65F6");
-  } catch (err) {
-    console.warn("[fileService] \u5B58\u50A8\u5BF9\u8C61\u5220\u9664\u5931\u8D25\uFF0C\u53EF\u80FD\u4EA7\u751F\u5B64\u513F\u6587\u4EF6:", err.message);
-  }
-  await refreshFiles();
-}
-async function downloadFile(file) {
-  if (!file) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
-  const url = previewUrl(file);
-  if (file.size >= LIMITS.directDownload) {
-    window.open(url, "_blank", "noopener");
-    return "external";
-  }
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`\u4E0B\u8F7D\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = file.name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 2e3);
-  return "blob";
-}
-async function fetchTextPreview(file) {
-  if (file.size > LIMITS.textPreviewBytes) return null;
-  const response = await withTimeout(fetch(previewUrl(file)), 5e3, "\u6587\u672C\u8BFB\u53D6\u8D85\u65F6");
-  if (!response.ok) throw new Error("\u6587\u672C\u8BFB\u53D6\u5931\u8D25");
-  return response.text();
-}
-
 // assets/js/data/settingsRepo.js
 var TABLE3 = T.settings;
 async function load() {
   countRequest();
   const rows2 = unwrap(await db.from(TABLE3).select("key,value"), "\u8BBE\u7F6E\u52A0\u8F7D\u5931\u8D25") || [];
-  const result = { globalBg: "", navLinks: [] };
+  const result = { globalBg: "", navLinks: [], featured: [] };
   rows2.forEach((row) => {
-    if (row.key === "nav_links") result.navLinks = Array.isArray(row.value) ? row.value : [];
-    if (row.key === "global_bg") result.globalBg = typeof row.value === "string" ? row.value : "";
+    if (row.key === SETTINGS_KEYS.navLinks) result.navLinks = Array.isArray(row.value) ? row.value : [];
+    if (row.key === SETTINGS_KEYS.globalBg) result.globalBg = typeof row.value === "string" ? row.value : "";
+    if (row.key === SETTINGS_KEYS.featured) {
+      result.featured = Array.isArray(row.value) ? row.value.filter((id) => typeof id === "string") : [];
+    }
   });
   return result;
 }
@@ -958,6 +877,23 @@ function applyBackground() {
     body.style.background = bg;
   }
 }
+function featuredIds() {
+  return Array.isArray(state.settings.featured) ? state.settings.featured : [];
+}
+function isFeatured(fileId) {
+  return featuredIds().includes(fileId);
+}
+async function setFeatured(fileId, on2) {
+  if (!canFeatureFile(state.session)) throw new Error("\u4EC5\u7BA1\u7406\u5458\u53EF\u8BBE\u7F6E\u5BF9\u5916\u5C55\u793A");
+  const id = String(fileId || "");
+  if (!id) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
+  const current = featuredIds();
+  const next = on2 ? current.includes(id) ? current : [...current, id] : current.filter((x) => x !== id);
+  if (next.length === current.length && on2 === current.includes(id)) return current;
+  await save(SETTINGS_KEYS.featured, next);
+  setSettings({ ...state.settings, featured: next });
+  return next;
+}
 async function addNavLink(link) {
   if (state.session?.role !== "super") throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u4FEE\u6539\u5BFC\u822A");
   const next = [...state.settings.navLinks || [], link];
@@ -1011,6 +947,137 @@ function readBackgroundImage(file) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+// assets/js/services/fileService.js
+async function refreshFiles() {
+  const files2 = await list2();
+  setFiles(files2);
+  return files2;
+}
+function isGuest() {
+  return !state.session;
+}
+function visibleFiles() {
+  if (!isGuest()) return state.files;
+  const allowed = new Set(featuredIds());
+  return state.files.filter((f) => allowed.has(f.id));
+}
+function queryFiles({ keyword = "", type = "all", sort = "new" } = {}) {
+  const kw = keyword.trim().toLowerCase();
+  const list4 = visibleFiles().filter((f) => {
+    const matchKw = !kw || f.name.toLowerCase().includes(kw);
+    const matchType = type === "all" || f.type === type;
+    return matchKw && matchType;
+  });
+  const sorters = {
+    new: (a, b) => b.time.localeCompare(a.time),
+    old: (a, b) => a.time.localeCompare(b.time),
+    name: (a, b) => a.name.localeCompare(b.name),
+    size: (a, b) => b.size - a.size
+  };
+  return list4.sort(sorters[sort] || sorters.new);
+}
+function stats() {
+  const files2 = visibleFiles();
+  return {
+    count: files2.length,
+    totalSize: files2.reduce((sum, f) => sum + (f.size || 0), 0)
+  };
+}
+function typeDistribution() {
+  const counter = { image: 0, video: 0, text: 0, doc: 0, other: 0 };
+  visibleFiles().forEach((f) => {
+    counter[f.type] = (counter[f.type] || 0) + 1;
+  });
+  return counter;
+}
+function findById(id) {
+  return state.files.find((f) => f.id === id) || null;
+}
+function previewUrl(file) {
+  return publicUrl(file.id);
+}
+function thumbnailUrl(file) {
+  return thumbUrl(file);
+}
+async function uploadFiles(files2, hooks = {}) {
+  const session = state.session;
+  if (!session) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u4E0A\u4F20\u6587\u4EF6");
+  const list4 = Array.from(files2 || []);
+  let uploaded = 0;
+  for (const file of list4) {
+    if (file.size > LIMITS.maxFileSize) {
+      hooks.onError?.(file, new Error("\u8D85\u8FC7 500MB \u5355\u6587\u4EF6\u4E0A\u9650"));
+      continue;
+    }
+    const path = buildObjectPath(file);
+    hooks.onStart?.(file, path);
+    try {
+      hooks.onProgress?.(file, 15);
+      await uploadObject(path, file);
+      hooks.onProgress?.(file, 75);
+      await insert({
+        id: path,
+        name: file.name,
+        size: file.size,
+        type: fileKindOf(file.name),
+        uploader: session.username
+      });
+      hooks.onProgress?.(file, 100);
+      hooks.onDone?.(file, path);
+      uploaded += 1;
+    } catch (err) {
+      hooks.onError?.(file, err);
+    }
+  }
+  if (uploaded) await refreshFiles();
+  return uploaded;
+}
+async function deleteFile(file) {
+  if (!file) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
+  if (!canDeleteFile(file, state.session, state.users)) throw new Error("\u65E0\u6743\u9650\u5220\u9664\u8BE5\u6587\u4EF6");
+  await removeRecord(file.id);
+  setFiles(state.files.filter((f) => f.id !== file.id));
+  if (featuredIds().includes(file.id)) {
+    try {
+      await setFeatured(file.id, false);
+    } catch (err) {
+      console.warn("[fileService] \u79FB\u51FA\u516C\u5F00\u6E05\u5355\u5931\u8D25:", err.message);
+    }
+  }
+  try {
+    await withTimeout(removeObject(file.id), TIMING.requestTimeout, "\u5BF9\u8C61\u5220\u9664\u8D85\u65F6");
+  } catch (err) {
+    console.warn("[fileService] \u5B58\u50A8\u5BF9\u8C61\u5220\u9664\u5931\u8D25\uFF0C\u53EF\u80FD\u4EA7\u751F\u5B64\u513F\u6587\u4EF6:", err.message);
+  }
+  await refreshFiles();
+}
+async function downloadFile(file) {
+  if (!file) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
+  const url = previewUrl(file);
+  if (file.size >= LIMITS.directDownload) {
+    window.open(url, "_blank", "noopener");
+    return "external";
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`\u4E0B\u8F7D\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = file.name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 2e3);
+  return "blob";
+}
+async function fetchTextPreview(file) {
+  if (file.size > LIMITS.textPreviewBytes) return null;
+  const response = await withTimeout(fetch(previewUrl(file)), 5e3, "\u6587\u672C\u8BFB\u53D6\u8D85\u65F6");
+  if (!response.ok) throw new Error("\u6587\u672C\u8BFB\u53D6\u5931\u8D25");
+  return response.text();
 }
 
 // assets/js/data/logRepo.js
@@ -1215,6 +1282,7 @@ function toggle(id, visible) {
 function renderNav() {
   const session = state.session;
   const logged = isLoggedIn(session);
+  toggle("nav-dashboard", logged);
   toggle("nav-admin-files", logged);
   toggle("nav-settings", logged);
   toggle("nav-users", isAdmin(session));
@@ -1558,7 +1626,13 @@ function cardHtml(file) {
   const deleteBtn = deletable ? `<button data-action="delete" title="\u5220\u9664"
          class="text-xs px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 transition">
          <i class="fa fa-trash-o"></i></button>` : "";
-  return `<div class="file-card fade-in" data-id="${escapeHtml(file.id)}">
+  const featured = isFeatured(file.id);
+  const featureBtn = canFeatureFile(state.session) ? `<button data-action="feature" title="${featured ? "\u53D6\u6D88\u5BF9\u5916\u5C55\u793A" : "\u8BBE\u4E3A\u5BF9\u5916\u5C55\u793A\uFF08\u6E38\u5BA2\u53EF\u89C1\uFF09"}"
+         class="text-xs px-2.5 py-1.5 rounded-lg transition ${featured ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30" : "bg-white/10 text-slate-300 hover:bg-white/20"}">
+         <i class="fa ${featured ? "fa-star" : "fa-star-o"}"></i></button>` : "";
+  const badge = featured ? '<span class="absolute top-2 left-2 z-10 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/85 text-slate-900 font-medium"><i class="fa fa-star mr-1"></i>\u516C\u5F00\u4E2D</span>' : "";
+  return `<div class="file-card fade-in relative" data-id="${escapeHtml(file.id)}">
+    ${badge}
     ${mediaHtml(file)}
     <div class="p-3.5">
       <div class="font-medium text-sm text-slate-100 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
@@ -1570,6 +1644,7 @@ function cardHtml(file) {
       <div class="flex gap-2 mt-3">
         <button data-action="preview" class="flex-1 text-xs py-1.5 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition"><i class="fa fa-eye"></i> \u9884\u89C8</button>
         <button data-action="download" class="flex-1 text-xs py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition"><i class="fa fa-download"></i> \u4E0B\u8F7D</button>
+        ${featureBtn}
         ${deleteBtn}
       </div>
     </div>
@@ -1583,7 +1658,13 @@ function updateStats() {
 function renderFiles() {
   const list4 = queryFiles(currentQuery());
   const grid = $("#file-grid");
-  $("#file-empty").classList.toggle("hidden", list4.length > 0);
+  const guest = isGuest();
+  $("#guest-notice")?.classList.toggle("hidden", !guest);
+  const empty = $("#file-empty");
+  empty.classList.toggle("hidden", list4.length > 0);
+  if (!list4.length) {
+    empty.innerHTML = guest ? '<i class="fa fa-lock text-5xl mb-4 opacity-50"></i><p>\u8FD9\u91CC\u8FD8\u6CA1\u6709\u5BF9\u5916\u516C\u5F00\u7684\u5185\u5BB9</p><p class="text-xs mt-2">\u767B\u5F55\u540E\u53EF\u4EE5\u770B\u5230\u5168\u90E8\u6587\u4EF6</p>' : '<i class="fa fa-inbox text-5xl mb-4 opacity-50"></i><p>\u6682\u65E0\u6587\u4EF6</p>';
+  }
   grid.className = state.ui.viewMode === "grid" ? GRID_CLASS : "flex flex-col gap-3";
   grid.innerHTML = list4.map(cardHtml).join("");
   $$("#file-grid img[data-thumb]").forEach((img) => {
@@ -1653,6 +1734,17 @@ async function handleDownload(file) {
     toast("\u4E0B\u8F7D\u5931\u8D25\uFF1A" + err.message, "err");
   }
 }
+async function handleFeature(file) {
+  const on2 = !isFeatured(file.id);
+  try {
+    await setFeatured(file.id, on2);
+    await add(`${on2 ? "\u516C\u5F00" : "\u53D6\u6D88\u516C\u5F00"}\u4E86\u300C${file.name}\u300D`, on2 ? "ok" : "info");
+    toast(on2 ? "\u5DF2\u8BBE\u4E3A\u5BF9\u5916\u5C55\u793A\uFF0C\u6E38\u5BA2\u53EF\u89C1" : "\u5DF2\u53D6\u6D88\u5BF9\u5916\u5C55\u793A\uFF0C\u6E38\u5BA2\u4E0D\u53EF\u89C1", "ok");
+    renderFiles();
+  } catch (err) {
+    toast("\u64CD\u4F5C\u5931\u8D25\uFF1A" + err.message, "err");
+  }
+}
 async function handleDelete(file) {
   if (!confirm(`\u786E\u5B9A\u5220\u9664\u6587\u4EF6\u300C${file.name}\u300D\u5417\uFF1F\u6B64\u64CD\u4F5C\u4E0D\u53EF\u6062\u590D\u3002`)) return;
   try {
@@ -1678,6 +1770,7 @@ function bindGrid() {
     event.stopPropagation();
     if (action === "preview") openPreview(file);
     else if (action === "download") handleDownload(file);
+    else if (action === "feature") handleFeature(file);
     else if (action === "delete") handleDelete(file);
   });
 }
@@ -1699,9 +1792,19 @@ function initFilesUI() {
   $("#preview-modal").addEventListener("click", (event) => {
     if (event.target === $("#preview-modal")) closePreview();
   });
+  $("#guest-login")?.addEventListener("click", () => {
+    document.getElementById("btn-login-open")?.click();
+  });
   on("files:changed", renderFiles);
   on("users:changed", renderFiles);
-  on("session:changed", renderFiles);
+  on("session:changed", () => {
+    renderFiles();
+    updateStats();
+  });
+  on("settings:changed", () => {
+    renderFiles();
+    updateStats();
+  });
   on("viewmode:changed", renderFiles);
 }
 
@@ -1986,6 +2089,12 @@ function rowHtml(user) {
       class="mr-2 text-xs px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition">
       <i class="fa fa-undo"></i> \u91CD\u7F6E\u5BC6\u7801</button>`);
   }
+  if (canChangeRole(user, state.session)) {
+    const toAdmin = user.role !== ROLE.ADMIN;
+    actions.push(`<button data-action="role" data-username="${escapeHtml(user.username)}" data-role="${toAdmin ? ROLE.ADMIN : ROLE.USER}"
+      class="mr-2 text-xs px-3 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition">
+      <i class="fa ${toAdmin ? "fa-arrow-up" : "fa-arrow-down"}"></i> ${toAdmin ? "\u8BBE\u4E3A\u7BA1\u7406\u5458" : "\u964D\u4E3A\u666E\u901A\u7528\u6237"}</button>`);
+  }
   if (canDeleteUser(user, state.session)) {
     actions.push(`<button data-action="delete" data-username="${escapeHtml(user.username)}"
       class="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-300 hover:bg-red-500/20 transition">
@@ -2027,6 +2136,19 @@ function bindTable() {
       $("#reset-pass").value = "";
       hideError("reset-err");
       open("reset-modal");
+      return;
+    }
+    if (button.dataset.action === "role") {
+      const role = button.dataset.role;
+      const label = role === ROLE.ADMIN ? "\u7BA1\u7406\u5458" : "\u666E\u901A\u7528\u6237";
+      if (!confirm(`\u786E\u5B9A\u628A\u300C${username}\u300D\u8BBE\u4E3A${label}\u5417\uFF1F`)) return;
+      try {
+        await setRole(username, role);
+        toast(`\u5DF2\u8BBE\u4E3A${label}`, "ok");
+        add(`\u628A\u300C${username}\u300D\u8BBE\u4E3A${label}`, "warn");
+      } catch (err) {
+        toast("\u64CD\u4F5C\u5931\u8D25\uFF1A" + err.message, "err");
+      }
       return;
     }
     if (button.dataset.action === "delete") {

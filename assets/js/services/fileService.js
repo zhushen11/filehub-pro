@@ -7,6 +7,7 @@
 
 import * as fileRepo from '../data/fileRepo.js';
 import { state, setFiles } from '../core/store.js';
+import { featuredIds, setFeatured } from './settingsService.js';
 import { buildObjectPath, withTimeout, fileKindOf } from '../utils.js';
 import { canDeleteFile } from './permission.js';
 import { LIMITS, TIMING } from '../config.js';
@@ -18,13 +19,27 @@ export async function refreshFiles() {
   return files;
 }
 
+/* ---------- 可见范围 ----------
+ * 游客（未登录）只看得到管理员设为"对外展示"的文件；
+ * 登录后看到全部。这是界面级门禁，真正的边界仍需 RLS（见 README 安全债）。
+ */
+export function isGuest() {
+  return !state.session;
+}
+
+export function visibleFiles() {
+  if (!isGuest()) return state.files;
+  const allowed = new Set(featuredIds());
+  return state.files.filter((f) => allowed.has(f.id));
+}
+
 /**
  * 列表查询（搜索 / 类型 / 排序）
  * 纯计算，不触网，便于在输入框上做防抖调用。
  */
 export function queryFiles({ keyword = '', type = 'all', sort = 'new' } = {}) {
   const kw = keyword.trim().toLowerCase();
-  const list = state.files.filter((f) => {
+  const list = visibleFiles().filter((f) => {
     const matchKw = !kw || f.name.toLowerCase().includes(kw);
     const matchType = type === 'all' || f.type === type;
     return matchKw && matchType;
@@ -40,7 +55,7 @@ export function queryFiles({ keyword = '', type = 'all', sort = 'new' } = {}) {
 }
 
 export function stats() {
-  const files = state.files;
+  const files = visibleFiles();
   return {
     count: files.length,
     totalSize: files.reduce((sum, f) => sum + (f.size || 0), 0)
@@ -49,7 +64,7 @@ export function stats() {
 
 export function typeDistribution() {
   const counter = { image: 0, video: 0, text: 0, doc: 0, other: 0 };
-  state.files.forEach((f) => {
+  visibleFiles().forEach((f) => {
     counter[f.type] = (counter[f.type] || 0) + 1;
   });
   return counter;
@@ -122,6 +137,15 @@ export async function deleteFile(file) {
   // 先删记录：列表立即不再展示，避免"点了没反应"
   await fileRepo.removeRecord(file.id);
   setFiles(state.files.filter((f) => f.id !== file.id));
+
+  /* 从公开清单里摘掉，否则游客视角会留下一个点不开的幽灵卡片 */
+  if (featuredIds().includes(file.id)) {
+    try {
+      await setFeatured(file.id, false);
+    } catch (err) {
+      console.warn('[fileService] 移出公开清单失败:', err.message);
+    }
+  }
 
   // 再删对象：失败只告警（留下孤儿对象好过留下"删不掉的记录"）
   try {

@@ -25,7 +25,7 @@ export const state = {
   /* 数据快照 */
   users: [],
   files: [],
-  settings: { globalBg: '', navLinks: [] },
+  settings: { globalBg: '', navLinks: [], featured: [] },
   /* 运行指标 */
   metrics: {
     latency: 0,
@@ -89,7 +89,7 @@ export function setFiles(files) {
 }
 
 export function setSettings(settings) {
-  state.settings = Object.assign({ globalBg: '', navLinks: [] }, settings);
+  state.settings = Object.assign({ globalBg: '', navLinks: [], featured: [] }, settings);
   const sig = sign(state.settings);
   if (sig === signatures.settings) return;
   signatures.settings = sig;

@@ -116,6 +116,17 @@ export const TYPE_LABEL = {
 /* ---------- 角色 ---------- */
 export const ROLE = { SUPER: 'super', ADMIN: 'admin', USER: 'user' };
 
+/* ---------- settings 表的键 ----------
+ * 公开展示清单存在 settings 里（key=featured_files, value=文件 id 数组），
+ * 好处是不用给 files 表加列、不用改表结构就能上线；
+ * 游客视角只显示这份清单里的文件。
+ */
+export const SETTINGS_KEYS = {
+  featured: 'featured_files',
+  navLinks: 'nav_links',
+  globalBg: 'global_bg'
+};
+
 /* ---------- 视图 ---------- */
 export const VIEWS = ['files', 'dashboard', 'admin', 'users', 'navs', 'settings'];
 

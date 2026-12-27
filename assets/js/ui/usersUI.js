@@ -7,7 +7,7 @@
 import { $, escapeHtml } from '../utils.js';
 import { state, on } from '../core/store.js';
 import { ROLE } from '../config.js';
-import { canCreateAdmin, canResetPassword, canDeleteUser } from '../services/permission.js';
+import { canCreateAdmin, canResetPassword, canDeleteUser, canChangeRole } from '../services/permission.js';
 import * as userService from '../services/userService.js';
 import { open, close, showError, hideError } from './modal.js';
 import { toast } from './toast.js';
@@ -32,6 +32,12 @@ function rowHtml(user) {
     actions.push(`<button data-action="reset" data-username="${escapeHtml(user.username)}"
       class="mr-2 text-xs px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition">
       <i class="fa fa-undo"></i> 重置密码</button>`);
+  }
+  if (canChangeRole(user, state.session)) {
+    const toAdmin = user.role !== ROLE.ADMIN;
+    actions.push(`<button data-action="role" data-username="${escapeHtml(user.username)}" data-role="${toAdmin ? ROLE.ADMIN : ROLE.USER}"
+      class="mr-2 text-xs px-3 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition">
+      <i class="fa ${toAdmin ? 'fa-arrow-up' : 'fa-arrow-down'}"></i> ${toAdmin ? '设为管理员' : '降为普通用户'}</button>`);
   }
   if (canDeleteUser(user, state.session)) {
     actions.push(`<button data-action="delete" data-username="${escapeHtml(user.username)}"
@@ -82,6 +88,20 @@ function bindTable() {
       $('#reset-pass').value = '';
       hideError('reset-err');
       open('reset-modal');
+      return;
+    }
+
+    if (button.dataset.action === 'role') {
+      const role = button.dataset.role;
+      const label = role === ROLE.ADMIN ? '管理员' : '普通用户';
+      if (!confirm(`确定把「${username}」设为${label}吗？`)) return;
+      try {
+        await userService.setRole(username, role);
+        toast(`已设为${label}`, 'ok');
+        logService.add(`把「${username}」设为${label}`, 'warn');
+      } catch (err) {
+        toast('操作失败：' + err.message, 'err');
+      }
       return;
     }
 

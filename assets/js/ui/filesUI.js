@@ -8,8 +8,9 @@
 import { $, $$, escapeHtml, formatSize, debounce } from '../utils.js';
 import { state, on, setViewMode } from '../core/store.js';
 import { TYPE_ICON, TYPE_COLOR, TYPE_LABEL, LIMITS } from '../config.js';
-import { canDeleteFile } from '../services/permission.js';
+import { canDeleteFile, canFeatureFile } from '../services/permission.js';
 import * as fileService from '../services/fileService.js';
+import * as settingsService from '../services/settingsService.js';
 import { open, close } from './modal.js';
 import { toast } from './toast.js';
 import * as logService from '../services/logService.js';
@@ -51,7 +52,21 @@ function cardHtml(file) {
          <i class="fa fa-trash-o"></i></button>`
     : '';
 
-  return `<div class="file-card fade-in" data-id="${escapeHtml(file.id)}">
+  const featured = settingsService.isFeatured(file.id);
+  /* 只有管理员看得到"展示"开关；游客看到的是只读徽标 */
+  const featureBtn = canFeatureFile(state.session)
+    ? `<button data-action="feature" title="${featured ? '取消对外展示' : '设为对外展示（游客可见）'}"
+         class="text-xs px-2.5 py-1.5 rounded-lg transition ${featured
+           ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+           : 'bg-white/10 text-slate-300 hover:bg-white/20'}">
+         <i class="fa ${featured ? 'fa-star' : 'fa-star-o'}"></i></button>`
+    : '';
+  const badge = featured
+    ? '<span class="absolute top-2 left-2 z-10 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/85 text-slate-900 font-medium"><i class="fa fa-star mr-1"></i>公开中</span>'
+    : '';
+
+  return `<div class="file-card fade-in relative" data-id="${escapeHtml(file.id)}">
+    ${badge}
     ${mediaHtml(file)}
     <div class="p-3.5">
       <div class="font-medium text-sm text-slate-100 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
@@ -63,6 +78,7 @@ function cardHtml(file) {
       <div class="flex gap-2 mt-3">
         <button data-action="preview" class="flex-1 text-xs py-1.5 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition"><i class="fa fa-eye"></i> 预览</button>
         <button data-action="download" class="flex-1 text-xs py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition"><i class="fa fa-download"></i> 下载</button>
+        ${featureBtn}
         ${deleteBtn}
       </div>
     </div>
@@ -78,7 +94,17 @@ export function updateStats() {
 export function renderFiles() {
   const list = fileService.queryFiles(currentQuery());
   const grid = $('#file-grid');
-  $('#file-empty').classList.toggle('hidden', list.length > 0);
+  const guest = fileService.isGuest();
+
+  $('#guest-notice')?.classList.toggle('hidden', !guest);
+
+  const empty = $('#file-empty');
+  empty.classList.toggle('hidden', list.length > 0);
+  if (!list.length) {
+    empty.innerHTML = guest
+      ? '<i class="fa fa-lock text-5xl mb-4 opacity-50"></i><p>这里还没有对外公开的内容</p><p class="text-xs mt-2">登录后可以看到全部文件</p>'
+      : '<i class="fa fa-inbox text-5xl mb-4 opacity-50"></i><p>暂无文件</p>';
+  }
   grid.className = state.ui.viewMode === 'grid' ? GRID_CLASS : 'flex flex-col gap-3';
   grid.innerHTML = list.map(cardHtml).join('');
 
@@ -160,6 +186,18 @@ async function handleDownload(file) {
   }
 }
 
+async function handleFeature(file) {
+  const on = !settingsService.isFeatured(file.id);
+  try {
+    await settingsService.setFeatured(file.id, on);
+    await logService.add(`${on ? '公开' : '取消公开'}了「${file.name}」`, on ? 'ok' : 'info');
+    toast(on ? '已设为对外展示，游客可见' : '已取消对外展示，游客不可见', 'ok');
+    renderFiles();
+  } catch (err) {
+    toast('操作失败：' + err.message, 'err');
+  }
+}
+
 async function handleDelete(file) {
   if (!confirm(`确定删除文件「${file.name}」吗？此操作不可恢复。`)) return;
   try {
@@ -188,6 +226,7 @@ function bindGrid() {
 
     if (action === 'preview') openPreview(file);
     else if (action === 'download') handleDownload(file);
+    else if (action === 'feature') handleFeature(file);
     else if (action === 'delete') handleDelete(file);
   });
 }
@@ -214,8 +253,13 @@ export function initFilesUI() {
     if (event.target === $('#preview-modal')) closePreview();
   });
 
+  $('#guest-login')?.addEventListener('click', () => {
+    document.getElementById('btn-login-open')?.click();
+  });
+
   on('files:changed', renderFiles);
   on('users:changed', renderFiles); // 权限依赖用户角色，角色变了要重画按钮
-  on('session:changed', renderFiles);
+  on('session:changed', () => { renderFiles(); updateStats(); });
+  on('settings:changed', () => { renderFiles(); updateStats(); });
   on('viewmode:changed', renderFiles);
 }
