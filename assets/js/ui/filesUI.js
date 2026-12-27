@@ -61,7 +61,8 @@ function cardHtml(file) {
            : 'bg-white/10 text-slate-300 hover:bg-white/20'}">
          <i class="fa ${featured ? 'fa-star' : 'fa-star-o'}"></i></button>`
     : '';
-  const badge = featured
+  // 「公开中」是给登录用户看的内部状态，游客只看公开列表，无需此徽标
+  const badge = featured && !fileService.isGuest()
     ? '<span class="absolute top-2 left-2 z-10 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/85 text-slate-900 font-medium"><i class="fa fa-star mr-1"></i>公开中</span>'
     : '';
 

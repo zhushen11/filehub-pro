@@ -1630,7 +1630,7 @@ function cardHtml(file) {
   const featureBtn = canFeatureFile(state.session) ? `<button data-action="feature" title="${featured ? "\u53D6\u6D88\u5BF9\u5916\u5C55\u793A" : "\u8BBE\u4E3A\u5BF9\u5916\u5C55\u793A\uFF08\u6E38\u5BA2\u53EF\u89C1\uFF09"}"
          class="text-xs px-2.5 py-1.5 rounded-lg transition ${featured ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30" : "bg-white/10 text-slate-300 hover:bg-white/20"}">
          <i class="fa ${featured ? "fa-star" : "fa-star-o"}"></i></button>` : "";
-  const badge = featured ? '<span class="absolute top-2 left-2 z-10 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/85 text-slate-900 font-medium"><i class="fa fa-star mr-1"></i>\u516C\u5F00\u4E2D</span>' : "";
+  const badge = featured && !isGuest() ? '<span class="absolute top-2 left-2 z-10 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/85 text-slate-900 font-medium"><i class="fa fa-star mr-1"></i>\u516C\u5F00\u4E2D</span>' : "";
   return `<div class="file-card fade-in relative" data-id="${escapeHtml(file.id)}">
     ${badge}
     ${mediaHtml(file)}
