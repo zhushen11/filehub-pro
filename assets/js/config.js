@@ -68,7 +68,7 @@ export const TIMING = {
   presence: 30000,    // 在线心跳
   iconRotate: 60000,  // 图标轮换
   iconRefresh: 5 * 60 * 1000,
-  logPurge: 30 * 60 * 1000,
+  logPurge: 60 * 60 * 1000,      // 实时日志自动清理：每小时一次
   requestTimeout: 8000
 };
 

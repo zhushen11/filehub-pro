@@ -86,7 +86,7 @@ async function loginByAccount(account, password, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error('请输入账号');
   if (!password) throw new Error('请输入密码');
-  if (String(password).length < 6) throw new Error('密码至少 6 位');
+  if (String(password).length < 6) throw new Error('密码 6 位以上，只能用数字和字母');
   return adopt(await supabaseAuth.signInPassword(email, password), method);
 }
 
@@ -104,7 +104,7 @@ export async function loginByPhone(phone, password) {
 async function signUpAccount(account, password, confirm, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error('请输入账号');
-  if (!is.password(password)) throw new Error('密码 6-20 位，只能用数字和字母');
+  if (!is.password(password)) throw new Error('密码 6 位以上，只能用数字和字母');
   if (password !== confirm) throw new Error('两次输入的密码不一致');
 
   const result = await supabaseAuth.signUpPassword(email, password, account);
@@ -191,7 +191,7 @@ export async function logout() {
 export async function changePassword(oldPassword, newPassword, confirm) {
   const session = currentSession();
   if (!session) throw new Error('会话已失效，请重新登录');
-  if (!is.password(newPassword)) throw new Error('新密码 6-20 位，只能用数字和字母');
+  if (!is.password(newPassword)) throw new Error('新密码 6 位以上，只能用数字和字母');
   if (newPassword !== confirm) throw new Error('两次输入的新密码不一致');
 
   /* 内部邮箱账号先验旧密码，避免会话被劫持后直接改密 */

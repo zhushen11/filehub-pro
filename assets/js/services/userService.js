@@ -43,7 +43,7 @@ export async function createAdmin(username, password) {
   if (!canCreateAdmin(state.session)) throw new Error('仅超级管理员可新增管理员');
   const name = String(username || '').trim();
   if (!is.username(name)) throw new Error('账号需 3-20 位，可用中文 / 拼音字母 / 数字 / 下划线');
-  if (!is.password(password)) throw new Error('密码 6-20 位，只能用数字和字母');
+  if (!is.password(password)) throw new Error('密码 6 位以上，只能用数字和字母');
   if (state.users.some((u) => u.username.toLowerCase() === name.toLowerCase())) throw new Error('该账号已存在');
 
   await profileRepo.createAdmin(name, password);
@@ -54,7 +54,7 @@ export async function createAdmin(username, password) {
 export async function resetPassword(username, newPassword) {
   const target = findTarget(username);
   if (!canResetPassword(target, state.session)) throw new Error('无权限重置该账号密码');
-  if (!is.password(newPassword)) throw new Error('密码 6-20 位，只能用数字和字母');
+  if (!is.password(newPassword)) throw new Error('密码 6 位以上，只能用数字和字母');
 
   await profileRepo.resetPassword(target.uid, newPassword);
   emit('users:password-reset', { username });

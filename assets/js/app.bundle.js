@@ -72,7 +72,8 @@ var TIMING = {
   iconRotate: 6e4,
   // 图标轮换
   iconRefresh: 5 * 60 * 1e3,
-  logPurge: 30 * 60 * 1e3,
+  logPurge: 60 * 60 * 1e3,
+  // 实时日志自动清理：每小时一次
   requestTimeout: 8e3
 };
 var STORAGE_KEYS = {
@@ -178,7 +179,7 @@ function fileKindOf(name) {
   return "other";
 }
 var ACCOUNT_RE = /^[\u4e00-\u9fa5A-Za-z0-9_]{3,20}$/;
-var PASSWORD_RE = /^[A-Za-z0-9]{6,20}$/;
+var PASSWORD_RE = /^[A-Za-z0-9]{6,64}$/;
 var is = {
   username: (v) => ACCOUNT_RE.test(v),
   password: (v) => typeof v === "string" && PASSWORD_RE.test(v),
@@ -578,7 +579,7 @@ async function loginByAccount(account, password, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
   if (!password) throw new Error("\u8BF7\u8F93\u5165\u5BC6\u7801");
-  if (String(password).length < 6) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (String(password).length < 6) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   return adopt(await signInPassword(email, password), method);
 }
 async function login(username, password) {
@@ -592,7 +593,7 @@ async function loginByPhone(phone, password) {
 async function signUpAccount(account, password, confirm2, method) {
   const email = toAccountEmail(account);
   if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
+  if (!is.password(password)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
   const result = await signUpPassword(email, password, account);
   if (!result?.session) {
@@ -645,7 +646,7 @@ async function logout() {
 async function changePassword(oldPassword, newPassword, confirm2) {
   const session = currentSession2();
   if (!session) throw new Error("\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-  if (!is.password(newPassword)) throw new Error("\u65B0\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
+  if (!is.password(newPassword)) throw new Error("\u65B0\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (newPassword !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u65B0\u5BC6\u7801\u4E0D\u4E00\u81F4");
   if (session.email && session.method !== "github" && session.method !== "email") {
     await signInPassword(session.email, oldPassword);
@@ -768,7 +769,7 @@ async function createAdmin2(username, password) {
   if (!canCreateAdmin(state.session)) throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u65B0\u589E\u7BA1\u7406\u5458");
   const name = String(username || "").trim();
   if (!is.username(name)) throw new Error("\u8D26\u53F7\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
+  if (!is.password(password)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (state.users.some((u) => u.username.toLowerCase() === name.toLowerCase())) throw new Error("\u8BE5\u8D26\u53F7\u5DF2\u5B58\u5728");
   await createAdmin(name, password);
   await refreshUsers();
@@ -777,7 +778,7 @@ async function createAdmin2(username, password) {
 async function resetPassword2(username, newPassword) {
   const target = findTarget(username);
   if (!canResetPassword(target, state.session)) throw new Error("\u65E0\u6743\u9650\u91CD\u7F6E\u8BE5\u8D26\u53F7\u5BC6\u7801");
-  if (!is.password(newPassword)) throw new Error("\u5BC6\u7801 6-20 \u4F4D\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
+  if (!is.password(newPassword)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   await resetPassword(target.uid, newPassword);
   emit("users:password-reset", { username });
 }

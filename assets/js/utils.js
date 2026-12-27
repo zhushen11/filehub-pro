@@ -64,7 +64,7 @@ export function fileKindOf(name) {
  * 密码：只允许数字和字母（拼音），6-20 位
  */
 export const ACCOUNT_RE = /^[\u4e00-\u9fa5A-Za-z0-9_]{3,20}$/;
-export const PASSWORD_RE = /^[A-Za-z0-9]{6,20}$/;
+export const PASSWORD_RE = /^[A-Za-z0-9]{6,64}$/;   // 6 位以上，只允许数字和字母
 
 export const is = {
   username: (v) => ACCOUNT_RE.test(v),
