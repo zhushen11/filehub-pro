@@ -61,6 +61,19 @@ export async function add(msg, type = 'info') {
   }
 }
 
+/** 以指定身份发言（桌宠用）：游客只在本机显示，登录用户才落库 */
+export async function addAs(username, msg, type = 'info') {
+  const name = String(username || '小鱼').slice(0, 20);
+  pushLocal({ t: nowClock(), msg: `[${name}] ${msg}`, type });
+  if (!state.session) return;
+  markPending(name, msg);
+  try {
+    await logRepo.append({ msg, type, username: name });
+  } catch (err) {
+    console.warn('[logService] 桌宠日志落库失败:', err.message);
+  }
+}
+
 /* ---------- 对外：拉取历史 ---------- */
 export async function pull() {
   try {

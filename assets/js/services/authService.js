@@ -75,7 +75,9 @@ async function adopt(sbSession, method) {
     method,
     uid: user.id,
     email: user.email || '',
-    phone: user.phone || ''
+    phone: user.phone || '',
+    /* 建档时间：桌宠用它判断"新朋友"还是"老朋友" */
+    createdAt: profile?.created_at || ''
   };
   persist(session);
   emit('auth:login', session);

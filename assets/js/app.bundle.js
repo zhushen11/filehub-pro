@@ -88,7 +88,7 @@ var PET = {
   enabled: true,
   talkHoldMs: 6e3,
   // 一句话停留时长
-  talkEveryMs: 75e3,
+  talkEveryMs: 45e3,
   // 待机主动搭话间隔
   sleepAfterMs: 9e4,
   // 无交互多久进入睡眠
@@ -448,7 +448,7 @@ async function findByAuthId(id) {
   if (!id) return null;
   try {
     const data = await unwrap(
-      await db.from(T.profiles).select("id,email,phone,display_name,role").eq("id", id).maybeSingle(),
+      await db.from(T.profiles).select("id,email,phone,display_name,role,created_at").eq("id", id).maybeSingle(),
       "\u8BFB\u53D6\u7528\u6237\u6863\u6848\u5931\u8D25"
     );
     return data || null;
@@ -569,7 +569,9 @@ async function adopt(sbSession, method) {
     method,
     uid: user.id,
     email: user.email || "",
-    phone: user.phone || ""
+    phone: user.phone || "",
+    /* 建档时间：桌宠用它判断"新朋友"还是"老朋友" */
+    createdAt: profile?.created_at || ""
   };
   persist(session);
   emit("auth:login", session);
@@ -1233,6 +1235,17 @@ async function add(msg, type = "info") {
     await append({ msg, type, username });
   } catch (err) {
     console.warn("[logService] \u65E5\u5FD7\u843D\u5E93\u5931\u8D25:", err.message);
+  }
+}
+async function addAs(username, msg, type = "info") {
+  const name = String(username || "\u5C0F\u9C7C").slice(0, 20);
+  pushLocal({ t: nowClock(), msg: `[${name}] ${msg}`, type });
+  if (!state.session) return;
+  markPending(name, msg);
+  try {
+    await append({ msg, type, username: name });
+  } catch (err) {
+    console.warn("[logService] \u684C\u5BA0\u65E5\u5FD7\u843D\u5E93\u5931\u8D25:", err.message);
   }
 }
 async function pull() {
@@ -2676,32 +2689,90 @@ async function collect() {
   };
 }
 var pick = (list4) => list4[Math.floor(Math.random() * list4.length)];
+function timeGreeting() {
+  const h = (/* @__PURE__ */ new Date()).getHours();
+  if (h >= 5 && h < 9) return "\u65E9\u4E0A\u597D\u5440\uFF0C\u4ECA\u5929\u4E5F\u8981\u597D\u597D\u5B58\u6587\u4EF6\uFF5E";
+  if (h >= 9 && h < 12) return "\u4E0A\u5348\u597D\uFF0C\u6211\u628A\u9CB8\u9C7C\u8033\u6735\u7AD6\u8D77\u6765\u4E86";
+  if (h >= 12 && h < 14) return "\u4E2D\u5348\u5566\uFF0C\u5403\u996D\u524D\u8BB0\u5F97\u4FDD\u5B58\u8FDB\u5EA6";
+  if (h >= 14 && h < 18) return "\u4E0B\u5348\u6709\u70B9\u56F0\uFF0C\u6211\u53EF\u4EE5\u966A\u4F60\u8BF4\u8BF4\u8BDD";
+  if (h >= 18 && h < 22) return "\u5929\u9ED1\u4E86\uFF0C\u5C0F\u9C7C\u628A\u706F\u7559\u7740";
+  return "\u8FD9\u4E48\u665A\u8FD8\u4E0D\u7761\uFF1F\u6211\u966A\u4F60\u628A\u8FD9\u4E9B\u5B58\u5B8C";
+}
 function smallTalk(snap) {
-  if (!snap.ready) return pick(["\u8FDE\u4E0D\u4E0A\u6570\u636E\u5E93\u2026\u6211\u5148\u8E72\u7740", "\u7F51\u7EDC\u597D\u50CF\u5361\u4F4F\u4E86\uFF0C\u68C0\u67E5\u4E00\u4E0B\uFF1F", "\u8FDE\u63A5\u65AD\u4E86\uFF0C\u6211\u5728\u7B49\u5B83\u56DE\u6765"]);
-  return pick([
-    `\u73B0\u5728 ${snap.onlineCount} \u4EBA\u5728\u7EBF\uFF0C${snap.fileCount} \u4E2A\u6587\u4EF6\u5171 ${formatSize(snap.totalSize)}`,
+  if (!snap) return timeGreeting();
+  if (!snap.ready) {
+    return pick([
+      "\u8FDE\u4E0D\u4E0A\u6570\u636E\u5E93\u2026\u6211\u5148\u8E72\u7740",
+      "\u7F51\u7EDC\u597D\u50CF\u5361\u4F4F\u4E86\uFF0C\u8981\u4E0D\u8981\u5237\u65B0\u770B\u770B",
+      "\u8FDE\u63A5\u65AD\u4E86\uFF0C\u6211\u5728\u7B49\u5B83\u56DE\u6765",
+      "\u4FE1\u53F7\u4E0D\u597D\uFF0C\u6211\u5148\u628A\u5C3E\u5DF4\u6536\u8D77\u6765"
+    ]);
+  }
+  const pool = [
+    timeGreeting(),
+    "\u6211\u628A\u9CB8\u9C7C\u8033\u6735\u7AD6\u8D77\u6765\u4E86\uFF0C\u6709\u4E8B\u53EB\u6211",
+    "\u5C0F\u79D1\u7BA1\u6280\u672F\uFF0C\u6211\u7BA1\u53EF\u7231\uFF0C\u5206\u5DE5\u660E\u786E",
+    "\u53CC\u51FB\u6211\u5C31\u80FD\u770B\u8FD0\u884C\u72B6\u6001\u54E6",
+    "\u60F3\u627E\u6587\u4EF6\u7684\u8BDD\uFF0C\u4E0A\u9762\u6709\u641C\u7D22\u6846",
+    "\u521A\u628A\u65E5\u5FD7\u6E05\u5E72\u51C0\uFF0C\u611F\u89C9\u6E05\u723D\u591A\u4E86",
+    "\u6211\u5C3E\u5DF4\u4E0A\u7684\u6C34\u73E0\u662F\u521A\u6D17\u7684\uFF0C\u4E0D\u662F\u6F0F\u6C34",
+    "\u4F18\u76D8\u3001\u786C\u76D8\u3001\u7F51\u76D8\u2026\u2026\u90FD\u4E0D\u5982\u6211\u8FD9\u4E2A\u6876",
+    "\u6709\u5BA2\u4EBA\u6765\u7684\u65F6\u5019\u6211\u4F1A\u6253\u62DB\u547C\u7684",
+    "\u522B\u628A\u5BC6\u7801\u5199\u8FDB\u6587\u4EF6\u540D\u91CC\u5440",
     `\u5EF6\u8FDF ${snap.latency}ms\uFF0C${snap.status}`,
-    snap.latestFile ? `\u6700\u65B0\u4E0A\u4F20\uFF1A${snap.latestFile}` : "\u8FD8\u6CA1\u6709\u6587\u4EF6\uFF0C\u4E0A\u4F20\u4E00\u4E2A\u8BD5\u8BD5\uFF1F",
-    `\u5DF2\u8FD0\u884C ${formatDuration(snap.uptimeMs)}\uFF0C\u53D1\u4E86 ${snap.requests} \u6B21\u8BF7\u6C42`,
-    `\u5728\u7EBF\u7684\u4EBA\uFF1A${snap.online.slice(0, 3).map((u) => u.username).join("\u3001") || "\u5C31\u6211\u4E00\u4E2A"}`
-  ]);
+    `\u5DF2\u7ECF\u53D1\u4E86 ${snap.requests} \u6B21\u8BF7\u6C42\uFF0C\u4E00\u6B21\u6CA1\u843D`
+  ];
+  if (snap.fileCount === 0) pool.push("\u6587\u4EF6\u5E7F\u573A\u8FD8\u662F\u7A7A\u7684\uFF0C\u4F60\u53EF\u4EE5\u5F53\u7B2C\u4E00\u4E2A\u4E0A\u4F20\u7684\u4EBA");
+  if (snap.onlineCount >= 3) pool.push(`\u73B0\u5728 ${snap.onlineCount} \u4EBA\u5728\u4E00\u8D77\u901B\uFF0C\u70ED\u95F9`);
+  if (snap.onlineCount === 1) pool.push("\u73B0\u5728\u53EA\u6709\u4F60\u548C\u6211\uFF0C\u5B89\u9759\u5F97\u80FD\u542C\u89C1\u6D77\u6D6A");
+  if (snap.latency > 800) pool.push(`\u7F51\u7EDC\u6709\u70B9\u6162\uFF08${snap.latency}ms\uFF09\uFF0C\u6211\u7B49\u7B49\u5B83`);
+  if (snap.totalSize > 0) pool.push(`\u5DF2\u7ECF\u5B58\u4E86 ${snap.fileCount} \u4E2A\u6587\u4EF6\uFF0C\u5171 ${formatSize(snap.totalSize)}`);
+  if (snap.latestFile) pool.push(`\u6700\u65B0\u90A3\u4E2A\u662F\u300C${snap.latestFile}\u300D\uFF0C\u6211\u770B\u89C1\u4E86`);
+  if (snap.uptimeMs > 36e5) pool.push(`\u4F60\u5DF2\u7ECF\u5728\u8FD9\u513F\u5F85\u4E86 ${formatDuration(snap.uptimeMs)}`);
+  return pick(pool);
 }
 function pokeTalk(snap) {
-  return pick([
+  const pool = [
     "\u8BF6\uFF1F\u6211\u5728\u5462",
-    `\u8981\u6211\u770B\u770B\u72B6\u6001\u5417\uFF1F\u5EF6\u8FDF ${snap.latency}ms`,
-    `\u73B0\u5728 ${snap.onlineCount} \u4EBA\u5728\u7EBF\u54E6`,
-    "\u70B9\u6211\u53F3\u4E0B\u89D2\uFF0C\u80FD\u770B\u5230\u8FD0\u884C\u65E5\u5FD7",
-    snap.fileCount ? `\u5DF2\u7ECF\u5B58\u4E86 ${snap.fileCount} \u4E2A\u6587\u4EF6\u5566` : "\u6587\u4EF6\u5E7F\u573A\u8FD8\u662F\u7A7A\u7684\u5462"
-  ]);
+    "\u8BF6\u563F\uFF5E",
+    "\u522B\u6233\u5566\uFF0C\u5C3E\u5DF4\u4F1A\u75D2\u7684",
+    "\u6211\u5728\u6211\u5728\uFF0C\u4E00\u76F4\u90FD\u5728",
+    "\u6233\u6211\u4E09\u6B21\u4F1A\u6389\u5C0F\u9C7C\u5E72\uFF08\u9A97\u4F60\u7684\uFF09",
+    "\u4ECA\u5929\u4E5F\u662F\u88AB\u6233\u7684\u4E00\u5929",
+    "\u6709\u4E8B\u60C5\u5C31\u76F4\u63A5\u8BF4\u561B",
+    "\u6211\u521A\u772F\u4E86\u4E00\u4E0B\uFF0C\u88AB\u4F60\u53EB\u9192\u4E86",
+    "\u70B9\u6211\u53F3\u4E0B\u89D2\uFF0C\u80FD\u770B\u5230\u5B9E\u65F6\u65E5\u5FD7"
+  ];
+  if (snap) {
+    pool.push(
+      `\u8981\u6211\u770B\u770B\u72B6\u6001\u5417\uFF1F\u5EF6\u8FDF ${snap.latency}ms`,
+      `\u73B0\u5728 ${snap.onlineCount} \u4EBA\u5728\u7EBF\u54E6`,
+      snap.fileCount ? `\u5DF2\u7ECF\u5B58\u4E86 ${snap.fileCount} \u4E2A\u6587\u4EF6\u5566` : "\u6587\u4EF6\u5E7F\u573A\u8FD8\u662F\u7A7A\u7684\u5462"
+    );
+  }
+  return pick(pool);
+}
+function greetTalk(name, isNew = false) {
+  const who = name || "\u670B\u53CB";
+  if (isNew) {
+    return pick([`\u6B22\u8FCE\u65B0\u670B\u53CB ${who}\uFF01`, `${who} \u7B2C\u4E00\u6B21\u6765\u5427\uFF1F\u968F\u4FBF\u901B\uFF5E`, `${who} \u4F60\u597D\u5440\uFF0C\u6211\u662F\u5C0F\u9C7C`]);
+  }
+  return pick([`\u6B22\u8FCE\u56DE\u6765\uFF0C${who}\uFF01`, `${who} \u56DE\u6765\u5566\uFF0C\u706F\u4E00\u76F4\u7ED9\u4F60\u7559\u7740`, `\u53C8\u89C1\u9762\u4E86\uFF0C${who}`]);
+}
+function welcomeLine(name, isNew = false) {
+  const who = name || "\u670B\u53CB";
+  if (isNew) return `${who} \u7B2C\u4E00\u6B21\u6765\u5230\u6587\u4EF6\u5E7F\u573A\uFF0C\u6B22\u8FCE\uFF5E`;
+  return pick([`\u6B22\u8FCE ${who} \u56DE\u6765\uFF0C\u4ECA\u5929\u4E5F\u4E00\u8D77\u597D\u597D\u5B58\u6587\u4EF6\u5427`, `${who} \u4E0A\u7EBF\u5566\uFF0C\u5C0F\u9C7C\u628A\u95E8\u5F00\u7740`]);
 }
 function logTalk(entry) {
   if (!entry) return "";
   const msg = String(entry.msg || "").slice(0, 28);
+  if (/^\[小鱼\]/.test(msg)) return "";
   if (entry.type === "error") return pick([`\u51FA\u9519\u4E86\uFF1A${msg}`, `\u6CE8\u610F\uFF0C\u521A\u624D\u6709\u5F02\u5E38\uFF1A${msg}`]);
   if (entry.type === "warn") return pick([`\u63D0\u9192\u4E00\u4E0B\uFF1A${msg}`]);
-  if (/上传/.test(msg)) return pick([`\u6709\u4EBA\u4E0A\u4F20\u4E86\u4E1C\u897F\uFF1A${msg}`]);
+  if (/上传/.test(msg)) return pick([`\u6709\u4EBA\u4E0A\u4F20\u4E86\u4E1C\u897F\uFF1A${msg}`, `\u65B0\u6587\u4EF6\u5230\u8D27\uFF1A${msg}`]);
   if (/删除/.test(msg)) return pick([`\u6709\u6587\u4EF6\u88AB\u5220\u4E86\uFF1A${msg}`]);
+  if (/公开/.test(msg)) return pick([`\u516C\u5F00\u6E05\u5355\u53D8\u4E86\uFF1A${msg}`]);
   if (/登录/.test(msg)) return pick([`\u6709\u4EBA\u767B\u5F55\u4E86\uFF1A${msg}`]);
   return "";
 }
@@ -3034,6 +3105,34 @@ function mountPet() {
     if (line && last.type !== "info") engine.alert(line);
     else if (line) engine.say(line, 4e3);
   });
+  const GREET_KEY = "filehub.pet.greeted.v1";
+  function greetedBefore(name) {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(GREET_KEY) || "[]");
+      return Array.isArray(arr) && arr.includes(name);
+    } catch {
+      return false;
+    }
+  }
+  function markGreeted(name) {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(GREET_KEY) || "[]");
+      const next = (Array.isArray(arr) ? arr : []).concat(name).slice(-20);
+      sessionStorage.setItem(GREET_KEY, JSON.stringify(next));
+    } catch {
+    }
+  }
+  on("auth:login", (session) => {
+    const name = session?.username || "\u670B\u53CB";
+    const born = Date.parse(session?.createdAt || "");
+    const isNew = Number.isFinite(born) ? Date.now() - born < 10 * 60 * 1e3 : !greetedBefore(name);
+    markGreeted(name);
+    engine.say(greetTalk(name, isNew), 6500);
+    addAs("\u5C0F\u9C7C", welcomeLine(name, isNew), "ok");
+  });
+  on("auth:logout", () => {
+    addAs("\u5C0F\u9C7C", "\u6709\u4EBA\u9000\u51FA\u4E86\uFF0C\u5C0F\u9C7C\u7EE7\u7EED\u770B\u5BB6", "info");
+  });
   on("metrics:changed", (metrics) => {
     root.dataset.online = metrics.ready ? "1" : "0";
     if (!metrics.ready && snapshot?.ready) engine.alert("\u6570\u636E\u5E93\u8FDE\u4E0D\u4E0A\u4E86\uFF0C\u6211\u53BB\u770B\u770B");
@@ -3053,8 +3152,11 @@ function mountPet() {
   if (isPetHidden()) root.classList.add("is-hidden");
   refresh(false);
   setTimeout(() => {
-    if (!engine.state.speech) engine.say("\u6211\u662F\u5C0F\u9C7C\uFF0C\u70B9\u6211\u53F3\u4E0B\u89D2\u770B\u8FD0\u884C\u72B6\u6001\uFF5E", 6e3);
+    if (!engine.state.speech) engine.say("\u6211\u662F\u5C0F\u9C7C\uFF0C\u53CC\u51FB\u6211\u770B\u8FD0\u884C\u72B6\u6001\uFF5E", 6e3);
   }, 1200);
+  if (!state.session) {
+    setTimeout(() => addAs("\u5C0F\u9C7C", "\u6709\u5BA2\u4EBA\u8DEF\u8FC7\uFF0C\u5C0F\u9C7C\u5728\u95E8\u53E3\u6253\u4E86\u4E2A\u62DB\u547C", "info"), 2600);
+  }
 }
 function hidePet() {
   closePanel();

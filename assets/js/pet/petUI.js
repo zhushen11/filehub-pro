@@ -8,9 +8,10 @@
 
 import { $, escapeHtml, formatTimestamp, formatClock } from '../utils.js';
 import { PET, STORAGE_KEYS } from '../config.js';
-import { on } from '../core/store.js';
+import { on, state } from '../core/store.js';
 import { createPetEngine } from './petEngine.js';
-import { collect, smallTalk, pokeTalk, logTalk, statusRows } from './petAssistant.js';
+import { collect, smallTalk, pokeTalk, logTalk, statusRows, greetTalk, welcomeLine } from './petAssistant.js';
+import * as logService from '../services/logService.js';
 
 const PANEL_TABS = [
   { id: 'status', label: '运行状态', icon: 'fa-heartbeat' },
@@ -394,6 +395,42 @@ export function mountPet() {
     else if (line) engine.say(line, 4000);
   });
 
+  /* 登录 / 退出时：桌宠说话 + 往实时日志里留一条 */
+  const GREET_KEY = 'filehub.pet.greeted.v1';
+  function greetedBefore(name) {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(GREET_KEY) || '[]');
+      return Array.isArray(arr) && arr.includes(name);
+    } catch {
+      return false;
+    }
+  }
+  function markGreeted(name) {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(GREET_KEY) || '[]');
+      const next = (Array.isArray(arr) ? arr : []).concat(name).slice(-20);
+      sessionStorage.setItem(GREET_KEY, JSON.stringify(next));
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }
+
+  on('auth:login', (session) => {
+    const name = session?.username || '朋友';
+    const born = Date.parse(session?.createdAt || '');
+    /* 建档在 10 分钟内 → 当作刚注册的新朋友；否则是老朋友 */
+    const isNew = Number.isFinite(born)
+      ? Date.now() - born < 10 * 60 * 1000
+      : !greetedBefore(name);
+    markGreeted(name);
+    engine.say(greetTalk(name, isNew), 6500);
+    logService.addAs('小鱼', welcomeLine(name, isNew), 'ok');
+  });
+
+  on('auth:logout', () => {
+    logService.addAs('小鱼', '有人退出了，小鱼继续看家', 'info');
+  });
+
   on('metrics:changed', (metrics) => {
     root.dataset.online = metrics.ready ? '1' : '0';
     if (!metrics.ready && snapshot?.ready) engine.alert('数据库连不上了，我去看看');
@@ -419,8 +456,13 @@ export function mountPet() {
 
   refresh(false);
   setTimeout(() => {
-    if (!engine.state.speech) engine.say('我是小鱼，点我右下角看运行状态～', 6000);
+    if (!engine.state.speech) engine.say('我是小鱼，双击我看运行状态～', 6000);
   }, 1200);
+
+  /* 游客第一次到访：只在本地日志里留个脚印，不入库 */
+  if (!state.session) {
+    setTimeout(() => logService.addAs('小鱼', '有客人路过，小鱼在门口打了个招呼', 'info'), 2600);
+  }
 }
 
 function hidePet() {

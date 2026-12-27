@@ -18,7 +18,7 @@ export async function findByAuthId(id) {
   if (!id) return null;
   try {
     const data = await unwrap(
-      await db.from(T.profiles).select('id,email,phone,display_name,role').eq('id', id).maybeSingle(),
+      await db.from(T.profiles).select('id,email,phone,display_name,role,created_at').eq('id', id).maybeSingle(),
       '读取用户档案失败'
     );
     return data || null;

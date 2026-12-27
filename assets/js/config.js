@@ -84,7 +84,7 @@ export const STORAGE_KEYS = {
 export const PET = {
   enabled: true,
   talkHoldMs: 6000,      // 一句话停留时长
-  talkEveryMs: 75000,    // 待机主动搭话间隔
+  talkEveryMs: 45000,      // 待机主动搭话间隔
   sleepAfterMs: 90000,   // 无交互多久进入睡眠
   panelRefreshMs: 8000   // 面板打开时的刷新节奏
 };
