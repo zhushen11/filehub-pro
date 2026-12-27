@@ -96,8 +96,6 @@ export function renderFiles() {
   const grid = $('#file-grid');
   const guest = fileService.isGuest();
 
-  $('#guest-notice')?.classList.toggle('hidden', !guest);
-
   const empty = $('#file-empty');
   empty.classList.toggle('hidden', list.length > 0);
   if (!list.length) {
@@ -251,10 +249,6 @@ export function initFilesUI() {
   $('#close-preview').addEventListener('click', closePreview);
   $('#preview-modal').addEventListener('click', (event) => {
     if (event.target === $('#preview-modal')) closePreview();
-  });
-
-  $('#guest-login')?.addEventListener('click', () => {
-    document.getElementById('btn-login-open')?.click();
   });
 
   on('files:changed', renderFiles);

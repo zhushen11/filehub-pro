@@ -1659,7 +1659,6 @@ function renderFiles() {
   const list4 = queryFiles(currentQuery());
   const grid = $("#file-grid");
   const guest = isGuest();
-  $("#guest-notice")?.classList.toggle("hidden", !guest);
   const empty = $("#file-empty");
   empty.classList.toggle("hidden", list4.length > 0);
   if (!list4.length) {
@@ -1791,9 +1790,6 @@ function initFilesUI() {
   $("#close-preview").addEventListener("click", closePreview);
   $("#preview-modal").addEventListener("click", (event) => {
     if (event.target === $("#preview-modal")) closePreview();
-  });
-  $("#guest-login")?.addEventListener("click", () => {
-    document.getElementById("btn-login-open")?.click();
   });
   on("files:changed", renderFiles);
   on("users:changed", renderFiles);
