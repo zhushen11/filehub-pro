@@ -1,12 +1,16 @@
 /* ============================================================
    data/profileRepo.js · 登录用户档案（角色/昵称）
    ------------------------------------------------------------
-   Supabase Auth 只负责"证明你是谁"，角色仍然放在自己的表里。
-   profiles 表由 supabase/auth-login.sql 创建；如果还没建，
-   这里一律返回 null，上层退化成默认普通用户，不影响登录。
+   Supabase Auth 只负责"证明你是谁"，角色放在 profiles 表。
+   profiles 由 supabase/upgrade-auth-rls.sql 创建；没建时一律返回 null，
+   上层退化成默认普通用户，不影响登录。
+   管理类写操作（建号/改角色/删号/改密码）走 security definer 函数，
+   前端永远拿不到 service_role key。
    ============================================================ */
 
 import { db, T, unwrap } from './client.js';
+
+const NEED_SQL = '该功能需要先在 Supabase 执行升级脚本 upgrade-auth-rls.sql';
 
 /** 按 auth.users.id 读档案；表不存在时静默返回 null */
 export async function findByAuthId(id) {
@@ -31,4 +35,76 @@ export function roleOf(profile, fallback) {
   const role = profile?.role;
   if (role === 'super' || role === 'admin' || role === 'user') return role;
   return fallback;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 把 profiles 行映射成界面用的账号对象 */
+export function mapRow(p) {
+  const nick = (p?.display_name || '').trim();
+  const fromEmail = String(p?.email || '').split('@')[0];
+  return {
+    uid: p.id,
+    username: nick || fromEmail || '未命名',
+    email: p.email || '',
+    role: p.role || 'user',
+    createdAt: fmtDate(p.created_at)
+  };
+}
+
+/** 管理员可见的账号列表（RLS 决定真的能看到谁：超管全量，管理员只看普通用户） */
+export async function list() {
+  try {
+    const data = await unwrap(
+      await db.from(T.profiles).select('id,email,display_name,role,created_at').order('created_at', { ascending: true }),
+      '读取账号列表失败'
+    );
+    return (data || []).map(mapRow);
+  } catch (err) {
+    const code = err?.cause?.code || '';
+    if (code === '42P01' || /does not exist|schema cache/i.test(err.message)) return [];
+    throw err;
+  }
+}
+
+async function rpc(fn, args, label) {
+  const { error } = await db.rpc(fn, args);
+  if (!error) return true;
+  const msg = String(error.message || '');
+  if (/could not find the function|does not exist|schema cache/i.test(msg)) throw new Error(NEED_SQL);
+  if (/只有超级管理员|无权限|not allowed|only/i.test(msg)) throw new Error('无权限执行该操作');
+  throw new Error(`${label}失败：${msg}`);
+}
+
+/** 超管：调整角色（user / admin） */
+export async function updateRole(uid, role) {
+  if (!uid) throw new Error('账号不存在');
+  const { error } = await db.from(T.profiles).update({ role }).eq('id', uid);
+  if (error) {
+    const msg = String(error.message || '');
+    if (/row-level security|permission denied/i.test(msg)) throw new Error('数据库拒绝了这次修改：请确认当前账号是超级管理员');
+    throw new Error('调整角色失败：' + msg);
+  }
+  return true;
+}
+
+/** 超管：新建管理员账号（security definer 函数代建 auth 用户） */
+export async function createAdmin(name, password) {
+  return rpc('fh_admin_create_user', { p_name: name, p_password: password }, '新增管理员');
+}
+
+/** 超管：重置某人密码 */
+export async function resetPassword(uid, password) {
+  return rpc('fh_admin_set_password', { p_uid: uid, p_password: password }, '重置密码');
+}
+
+/** 超管/管理员：删除账号 */
+export async function removeUser(uid) {
+  return rpc('fh_admin_delete_user', { p_uid: uid }, '删除账号');
 }

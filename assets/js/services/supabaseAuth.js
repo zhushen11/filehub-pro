@@ -18,6 +18,8 @@ const DICT = [
   [/token has expired|invalid.*(otp|token)|otp_expired/i, '验证码错误或已过期，请重新获取'],
   [/redirect(_uri| url)?/i, '回跳地址未授权：请把本站域名加入 Supabase 的 Redirect URLs'],
   [/invalid login credentials/i, '账号或密码错误'],
+  [/email not confirmed/i, '账号还没确认邮箱。请在 Supabase 后台关闭 Confirm email，或改用邮箱验证码登录'],
+  [/error sending (confirmation|email)|smtp|mailer/i, '注册需要邮件确认，但确认信发不出去。请到 Supabase → Authentication → Sign In / Providers → Email 关闭 Confirm email 后再试'],
   [/user already registered/i, '该邮箱已注册'],
   [/password should be at least/i, '密码长度不足'],
   [/signups? not allowed/i, '当前项目关闭了注册，请在 Supabase 后台打开'],
@@ -98,6 +100,33 @@ export async function verifyPhoneOtp(phone, token) {
   });
   if (error) throw fail(error, '校验短信验证码');
   return data?.session || null;
+}
+
+/* ---------- 账号密码（内部邮箱 + bcrypt，Supabase Auth 侧完成） ---------- */
+export async function signInPassword(email, password) {
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error) throw fail(error, '密码登录');
+  return data?.session || null;
+}
+
+export async function signUpPassword(email, password, nickname) {
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { data, error } = await db.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { user_name: String(nickname || '').slice(0, 20) },
+      emailRedirectTo: redirectTo
+    }
+  });
+  if (error) throw fail(error, '注册');
+  /* 项目开了邮箱确认时 session 为 null —— 由上层给出明确提示 */
+  return { session: data?.session || null, user: data?.user || null };
+}
+
+export async function updatePassword(newPassword) {
+  const { error } = await db.auth.updateUser({ password: newPassword });
+  if (error) throw fail(error, '修改密码');
 }
 
 /* ---------- GitHub OAuth ---------- */

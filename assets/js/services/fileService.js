@@ -29,8 +29,10 @@ export function isGuest() {
 
 export function visibleFiles() {
   if (!isGuest()) return state.files;
-  const allowed = new Set(featuredIds());
-  return state.files.filter((f) => allowed.has(f.id));
+  const legacy = new Set(featuredIds());
+  /* 新：files.is_public 列（数据库真实字段，RLS 可直接用）
+     旧：settings.featured_files 清单（升级脚本没跑时的兼容） */
+  return state.files.filter((f) => (f.isPublic === true) || (f.isPublic === undefined && legacy.has(f.id)));
 }
 
 /**

@@ -22,14 +22,15 @@ export const SUPABASE = {
 };
 
 /* ---------- 登录方式 ----------
- * 四种入口共用一套会话：账号密码走本站 users 表（兼容旧数据），
- * 手机号 / 邮箱 / GitHub 走 Supabase Auth。
- * 手机号验证码必须在 Supabase 后台配好短信服务商才会真发短信，
- * 没配时前端会明确提示，不会假装发送成功。
+ * 四种入口全部由 Supabase Auth 颁发身份（bcrypt 存密码，前端不再接触哈希）：
+ *   · 账号密码 / 手机号+密码 → 映射成内部邮箱走 signInWithPassword
+ *   · 邮箱验证码 / GitHub   → 原生 Supabase Auth
+ * 角色放在 profiles 表，由数据库 RLS 决定"能做什么"。
+ * 手机号短信验证码需先在 Supabase 绑定短信服务商，默认关。
  */
 export const AUTH = {
-  password: true,       // 账号密码（本站自建表）
-  phonePassword: true,  // 手机号 + 密码（同一个 users 表，手机号就是账号，无需短信）
+  password: true,       // 账号密码（内部邮箱映射）
+  phonePassword: true,  // 手机号 + 密码（内部邮箱映射，无需短信）
   phoneOtp: false,      // 手机号 + 短信验证码：需先在 Supabase 绑定短信服务商，默认关
   emailOtp: true,       // 邮箱验证码，QQ 邮箱同样可用（Supabase Auth）
   github: true,         // GitHub OAuth（Supabase Auth）
@@ -37,6 +38,9 @@ export const AUTH = {
   otpCooldownMs: 60 * 1000,      // 重发验证码的冷却时间
   otpLength: 6,
   phoneDefaultRegion: '+86',     // 中国大陆号码，登录时自动补区号
+  /* 用户名/手机号不是邮箱，映射到这两个内部域名下（不会真的发信） */
+  accountDomain: 'acct.filehub.app',
+  phoneDomain: 'phone.filehub.app',
   emailSuffixHint: '支持 QQ 邮箱 / 163 / Gmail 等任意邮箱',
   profileFallbackRole: 'user'    // 未建 profiles 表或没有记录时的默认角色
 };

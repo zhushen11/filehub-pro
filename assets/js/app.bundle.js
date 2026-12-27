@@ -14,9 +14,9 @@ var SUPABASE = {
 };
 var AUTH = {
   password: true,
-  // 账号密码（本站自建表）
+  // 账号密码（内部邮箱映射）
   phonePassword: true,
-  // 手机号 + 密码（同一个 users 表，手机号就是账号，无需短信）
+  // 手机号 + 密码（内部邮箱映射，无需短信）
   phoneOtp: false,
   // 手机号 + 短信验证码：需先在 Supabase 绑定短信服务商，默认关
   emailOtp: true,
@@ -29,6 +29,9 @@ var AUTH = {
   otpLength: 6,
   phoneDefaultRegion: "+86",
   // 中国大陆号码，登录时自动补区号
+  /* 用户名/手机号不是邮箱，映射到这两个内部域名下（不会真的发信） */
+  accountDomain: "acct.filehub.app",
+  phoneDomain: "phone.filehub.app",
   emailSuffixHint: "\u652F\u6301 QQ \u90AE\u7BB1 / 163 / Gmail \u7B49\u4EFB\u610F\u90AE\u7BB1",
   profileFallbackRole: "user"
   // 未建 profiles 表或没有记录时的默认角色
@@ -179,19 +182,6 @@ var is = {
   password: (v) => typeof v === "string" && v.length >= 6,
   url: (v) => /^(https?:\/\/|\/|[\w-]+\.html?$|#)/i.test(v)
 };
-function hashPassword(str) {
-  let h1 = 3735928559;
-  let h2 = 1103547991;
-  const text = String(str ?? "");
-  for (let i = 0; i < text.length; i++) {
-    const ch = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
-  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
-  return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
-}
 function debounce(fn, ms = 300) {
   let timer2 = null;
   return function debounced(...args) {
@@ -336,98 +326,6 @@ function unwrap(result, label = "\u63A5\u53E3\u8C03\u7528\u5931\u8D25") {
 var T = SUPABASE.tables;
 var BUCKET = SUPABASE.buckets;
 
-// assets/js/data/userRepo.js
-var TABLE = T.users;
-async function findByCredentials(username, passHash) {
-  countRequest();
-  const data = unwrap(
-    await db.from(TABLE).select("username,role").eq("username", username).eq("pass_hash", passHash).maybeSingle(),
-    "\u767B\u5F55\u67E5\u8BE2\u5931\u8D25"
-  );
-  return data ? { username: data.username, role: data.role } : null;
-}
-async function verifyPassword(username, passHash) {
-  countRequest();
-  const data = unwrap(
-    await db.from(TABLE).select("username").eq("username", username).eq("pass_hash", passHash).maybeSingle(),
-    "\u5BC6\u7801\u6821\u9A8C\u5931\u8D25"
-  );
-  return !!data;
-}
-async function exists(username) {
-  countRequest();
-  const data = unwrap(
-    await db.from(TABLE).select("username").eq("username", username).maybeSingle(),
-    "\u8D26\u53F7\u67E5\u8BE2\u5931\u8D25"
-  );
-  return !!data;
-}
-async function list() {
-  countRequest();
-  const rows2 = unwrap(
-    await db.from(TABLE).select("username,role,created_at"),
-    "\u7528\u6237\u5217\u8868\u52A0\u8F7D\u5931\u8D25"
-  ) || [];
-  return rows2.map((r) => ({
-    username: r.username,
-    role: r.role || "user",
-    createdAt: formatTimestamp(r.created_at)
-  }));
-}
-async function create({ username, passHash, role = "user" }) {
-  countRequest();
-  unwrap(
-    await db.from(TABLE).insert({ username, pass_hash: passHash, role }),
-    "\u521B\u5EFA\u8D26\u53F7\u5931\u8D25"
-  );
-}
-async function updatePassword(username, passHash) {
-  countRequest();
-  unwrap(
-    await db.from(TABLE).update({ pass_hash: passHash }).eq("username", username),
-    "\u66F4\u65B0\u5BC6\u7801\u5931\u8D25"
-  );
-}
-async function updateRole(username, role) {
-  countRequest();
-  unwrap(
-    await db.from(TABLE).update({ role }).eq("username", username),
-    "\u66F4\u65B0\u89D2\u8272\u5931\u8D25"
-  );
-}
-async function remove(username) {
-  countRequest();
-  unwrap(await db.from(TABLE).delete().eq("username", username), "\u5220\u9664\u8D26\u53F7\u5931\u8D25");
-}
-async function ping() {
-  countRequest();
-  const { error } = await db.from(TABLE).select("username", { count: "exact", head: true });
-  if (error) throw error;
-  return true;
-}
-
-// assets/js/data/profileRepo.js
-async function findByAuthId(id) {
-  if (!id) return null;
-  try {
-    const data = await unwrap(
-      await db.from(T.profiles).select("id,email,phone,display_name,role").eq("id", id).maybeSingle(),
-      "\u8BFB\u53D6\u7528\u6237\u6863\u6848\u5931\u8D25"
-    );
-    return data || null;
-  } catch (err) {
-    const code = err?.cause?.code || "";
-    if (code === "42P01" || /does not exist|schema cache/i.test(err.message)) return null;
-    console.warn("[profileRepo] \u8BFB\u53D6\u6863\u6848\u5931\u8D25:", err.message);
-    return null;
-  }
-}
-function roleOf(profile, fallback) {
-  const role = profile?.role;
-  if (role === "super" || role === "admin" || role === "user") return role;
-  return fallback;
-}
-
 // assets/js/services/supabaseAuth.js
 var DICT = [
   [/phone_provider_disabled|unsupported phone provider|phone.*(not enabled|disabled)/i, "\u624B\u673A\u53F7\u767B\u5F55\u672A\u5F00\u901A\uFF1A\u9700\u8981\u5148\u5728 Supabase \u540E\u53F0\u7ED1\u5B9A\u77ED\u4FE1\u670D\u52A1\u5546"],
@@ -438,6 +336,8 @@ var DICT = [
   [/token has expired|invalid.*(otp|token)|otp_expired/i, "\u9A8C\u8BC1\u7801\u9519\u8BEF\u6216\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u83B7\u53D6"],
   [/redirect(_uri| url)?/i, "\u56DE\u8DF3\u5730\u5740\u672A\u6388\u6743\uFF1A\u8BF7\u628A\u672C\u7AD9\u57DF\u540D\u52A0\u5165 Supabase \u7684 Redirect URLs"],
   [/invalid login credentials/i, "\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF"],
+  [/email not confirmed/i, "\u8D26\u53F7\u8FD8\u6CA1\u786E\u8BA4\u90AE\u7BB1\u3002\u8BF7\u5728 Supabase \u540E\u53F0\u5173\u95ED Confirm email\uFF0C\u6216\u6539\u7528\u90AE\u7BB1\u9A8C\u8BC1\u7801\u767B\u5F55"],
+  [/error sending (confirmation|email)|smtp|mailer/i, "\u6CE8\u518C\u9700\u8981\u90AE\u4EF6\u786E\u8BA4\uFF0C\u4F46\u786E\u8BA4\u4FE1\u53D1\u4E0D\u51FA\u53BB\u3002\u8BF7\u5230 Supabase \u2192 Authentication \u2192 Sign In / Providers \u2192 Email \u5173\u95ED Confirm email \u540E\u518D\u8BD5"],
   [/user already registered/i, "\u8BE5\u90AE\u7BB1\u5DF2\u6CE8\u518C"],
   [/password should be at least/i, "\u5BC6\u7801\u957F\u5EA6\u4E0D\u8DB3"],
   [/signups? not allowed/i, "\u5F53\u524D\u9879\u76EE\u5173\u95ED\u4E86\u6CE8\u518C\uFF0C\u8BF7\u5728 Supabase \u540E\u53F0\u6253\u5F00"],
@@ -476,6 +376,28 @@ async function verifyEmailOtp(email, token) {
   if (error) throw fail(error, "\u6821\u9A8C\u90AE\u7BB1\u9A8C\u8BC1\u7801");
   return data?.session || null;
 }
+async function signInPassword(email, password) {
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error) throw fail(error, "\u5BC6\u7801\u767B\u5F55");
+  return data?.session || null;
+}
+async function signUpPassword(email, password, nickname) {
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { data, error } = await db.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { user_name: String(nickname || "").slice(0, 20) },
+      emailRedirectTo: redirectTo
+    }
+  });
+  if (error) throw fail(error, "\u6CE8\u518C");
+  return { session: data?.session || null, user: data?.user || null };
+}
+async function updatePassword(newPassword) {
+  const { error } = await db.auth.updateUser({ password: newPassword });
+  if (error) throw fail(error, "\u4FEE\u6539\u5BC6\u7801");
+}
 async function signInWithGithub() {
   const redirectTo = window.location.origin + window.location.pathname;
   const { error } = await db.auth.signInWithOAuth({
@@ -483,6 +405,87 @@ async function signInWithGithub() {
     options: { redirectTo, scopes: "read:user user:email" }
   });
   if (error) throw fail(error, "GitHub \u767B\u5F55");
+}
+
+// assets/js/data/profileRepo.js
+var NEED_SQL = "\u8BE5\u529F\u80FD\u9700\u8981\u5148\u5728 Supabase \u6267\u884C\u5347\u7EA7\u811A\u672C upgrade-auth-rls.sql";
+async function findByAuthId(id) {
+  if (!id) return null;
+  try {
+    const data = await unwrap(
+      await db.from(T.profiles).select("id,email,phone,display_name,role").eq("id", id).maybeSingle(),
+      "\u8BFB\u53D6\u7528\u6237\u6863\u6848\u5931\u8D25"
+    );
+    return data || null;
+  } catch (err) {
+    const code = err?.cause?.code || "";
+    if (code === "42P01" || /does not exist|schema cache/i.test(err.message)) return null;
+    console.warn("[profileRepo] \u8BFB\u53D6\u6863\u6848\u5931\u8D25:", err.message);
+    return null;
+  }
+}
+function roleOf(profile, fallback) {
+  const role = profile?.role;
+  if (role === "super" || role === "admin" || role === "user") return role;
+  return fallback;
+}
+function fmtDate(iso) {
+  if (!iso) return "\u2014";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "\u2014";
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function mapRow(p) {
+  const nick = (p?.display_name || "").trim();
+  const fromEmail = String(p?.email || "").split("@")[0];
+  return {
+    uid: p.id,
+    username: nick || fromEmail || "\u672A\u547D\u540D",
+    email: p.email || "",
+    role: p.role || "user",
+    createdAt: fmtDate(p.created_at)
+  };
+}
+async function list() {
+  try {
+    const data = await unwrap(
+      await db.from(T.profiles).select("id,email,display_name,role,created_at").order("created_at", { ascending: true }),
+      "\u8BFB\u53D6\u8D26\u53F7\u5217\u8868\u5931\u8D25"
+    );
+    return (data || []).map(mapRow);
+  } catch (err) {
+    const code = err?.cause?.code || "";
+    if (code === "42P01" || /does not exist|schema cache/i.test(err.message)) return [];
+    throw err;
+  }
+}
+async function rpc(fn, args, label) {
+  const { error } = await db.rpc(fn, args);
+  if (!error) return true;
+  const msg = String(error.message || "");
+  if (/could not find the function|does not exist|schema cache/i.test(msg)) throw new Error(NEED_SQL);
+  if (/只有超级管理员|无权限|not allowed|only/i.test(msg)) throw new Error("\u65E0\u6743\u9650\u6267\u884C\u8BE5\u64CD\u4F5C");
+  throw new Error(`${label}\u5931\u8D25\uFF1A${msg}`);
+}
+async function updateRole(uid, role) {
+  if (!uid) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+  const { error } = await db.from(T.profiles).update({ role }).eq("id", uid);
+  if (error) {
+    const msg = String(error.message || "");
+    if (/row-level security|permission denied/i.test(msg)) throw new Error("\u6570\u636E\u5E93\u62D2\u7EDD\u4E86\u8FD9\u6B21\u4FEE\u6539\uFF1A\u8BF7\u786E\u8BA4\u5F53\u524D\u8D26\u53F7\u662F\u8D85\u7EA7\u7BA1\u7406\u5458");
+    throw new Error("\u8C03\u6574\u89D2\u8272\u5931\u8D25\uFF1A" + msg);
+  }
+  return true;
+}
+async function createAdmin(name, password) {
+  return rpc("fh_admin_create_user", { p_name: name, p_password: password }, "\u65B0\u589E\u7BA1\u7406\u5458");
+}
+async function resetPassword(uid, password) {
+  return rpc("fh_admin_set_password", { p_uid: uid, p_password: password }, "\u91CD\u7F6E\u5BC6\u7801");
+}
+async function removeUser(uid) {
+  return rpc("fh_admin_delete_user", { p_uid: uid }, "\u5220\u9664\u8D26\u53F7");
 }
 
 // assets/js/services/authService.js
@@ -499,18 +502,39 @@ function restoreSession() {
   } catch {
     session = null;
   }
-  if (session && (!session.username || !session.role)) session = null;
+  if (session && (!session.username || !session.role || !session.uid)) session = null;
   setSession(session);
   return session;
 }
 function currentSession2() {
   return state.session;
 }
+function normalizePhoneAccount(input) {
+  let raw = String(input || "").replace(/[\s\-()]/g, "");
+  if (raw.startsWith("+86")) raw = raw.slice(3);
+  else if (raw.startsWith("0086")) raw = raw.slice(4);
+  else if (raw.startsWith("86") && raw.length === 13) raw = raw.slice(2);
+  return raw;
+}
+function toAccountEmail(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  if (raw.includes("@")) return raw.toLowerCase();
+  const phone = normalizePhoneAccount(raw);
+  if (/^1[3-9]\d{9}$/.test(phone)) return `${phone}@${AUTH.phoneDomain}`;
+  const local = raw.toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  return local ? `${local}@${AUTH.accountDomain}` : "";
+}
+function assertPhone(phone) {
+  if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684 11 \u4F4D\u624B\u673A\u53F7");
+}
 function displayNameOf(user) {
   const meta = user?.user_metadata || {};
   const nick = meta.user_name || meta.preferred_username || meta.full_name || meta.name;
   if (nick && String(nick).trim()) return String(nick).trim().slice(0, 20);
-  if (user?.email) return String(user.email).split("@")[0].slice(0, 20);
+  if (user?.email) {
+    return String(user.email).split("@")[0].slice(0, 20);
+  }
   if (user?.phone) return "\u7528\u6237" + String(user.phone).slice(-4);
   return "\u7528\u6237" + String(user?.id || "").slice(0, 4);
 }
@@ -531,29 +555,43 @@ async function adopt(sbSession, method) {
   emit("auth:login", session);
   return session;
 }
-function normalizePhoneAccount(input) {
-  let raw = String(input || "").replace(/[\s\-()]/g, "");
-  if (raw.startsWith("+86")) raw = raw.slice(3);
-  else if (raw.startsWith("0086")) raw = raw.slice(4);
-  else if (raw.startsWith("86") && raw.length === 13) raw = raw.slice(2);
-  return raw;
+async function loginByAccount(account, password, method) {
+  const email = toAccountEmail(account);
+  if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
+  if (!password) throw new Error("\u8BF7\u8F93\u5165\u5BC6\u7801");
+  if (String(password).length < 6) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  return adopt(await signInPassword(email, password), method);
 }
-function assertPhone(phone) {
-  if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684 11 \u4F4D\u624B\u673A\u53F7");
+async function login(username, password) {
+  return loginByAccount(username, password, "password");
 }
 async function loginByPhone(phone, password) {
   const account = normalizePhoneAccount(phone);
   assertPhone(account);
-  if (!password) throw new Error("\u8BF7\u8F93\u5165\u5BC6\u7801");
-  const found = await findByCredentials(account, hashPassword(password));
-  if (!found) throw new Error("\u624B\u673A\u53F7\u6216\u5BC6\u7801\u9519\u8BEF\uFF1B\u9996\u6B21\u4F7F\u7528\u8BF7\u70B9\u4E0B\u65B9\u300C\u7528\u624B\u673A\u53F7\u6CE8\u518C\u300D");
-  persist({ username: found.username, role: found.role || ROLE.USER, method: "phone" });
-  emit("auth:login", found);
-  return found;
+  return loginByAccount(account, password, "phone");
+}
+async function signUpAccount(account, password, confirm2, method) {
+  const email = toAccountEmail(account);
+  if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
+  if (!is.password(password)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
+  if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
+  const result = await signUpPassword(email, password, account);
+  if (!result?.session) {
+    throw new Error("\u6CE8\u518C\u5DF2\u63D0\u4EA4\uFF0C\u4F46\u9700\u8981\u90AE\u7BB1\u786E\u8BA4\u624D\u80FD\u767B\u5F55\u3002\u8BF7\u5728 Supabase \u540E\u53F0\u5173\u95ED Confirm email\uFF0C\u6216\u6539\u7528\u300C\u90AE\u7BB1\u9A8C\u8BC1\u7801\u300D\u767B\u5F55");
+  }
+  return adopt(result.session, method);
+}
+async function register(username, password, confirm2) {
+  const name = String(username || "").trim();
+  if (!is.username(name)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
+  return signUpAccount(name, password, confirm2, "password");
 }
 async function sendEmailCode(email) {
   const value = String(email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684\u90AE\u7BB1\u5730\u5740");
+  if (value.endsWith(`@${AUTH.accountDomain}`) || value.endsWith(`@${AUTH.phoneDomain}`)) {
+    throw new Error("\u8BF7\u8F93\u5165\u4F60\u81EA\u5DF1\u7684\u771F\u5B9E\u90AE\u7BB1");
+  }
   await sendEmailOtp(value);
   return value;
 }
@@ -572,32 +610,13 @@ async function restoreSupabaseSession() {
   try {
     const sbSession = await currentSession();
     if (!sbSession?.user) return null;
-    const method = sbSession.user.app_metadata?.provider === "github" ? "github" : "otp";
+    const provider = sbSession.user.app_metadata?.provider;
+    const method = provider === "github" ? "github" : "email";
     return await adopt(sbSession, method);
   } catch (err) {
-    console.warn("[auth] \u6062\u590D\u7B2C\u4E09\u65B9\u4F1A\u8BDD\u5931\u8D25:", err.message);
+    console.warn("[auth] \u6062\u590D\u4F1A\u8BDD\u5931\u8D25:", err.message);
     return null;
   }
-}
-async function login(username, password) {
-  const name = String(username || "").trim();
-  if (!name || !password) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7\u548C\u5BC6\u7801");
-  const found = await findByCredentials(name, hashPassword(password));
-  if (!found) throw new Error("\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF");
-  persist({ username: found.username, role: found.role || ROLE.USER });
-  emit("auth:login", found);
-  return found;
-}
-async function register(username, password, confirm2) {
-  const name = String(username || "").trim();
-  if (!is.username(name)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
-  if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
-  if (await exists(name)) throw new Error("\u8BE5\u7528\u6237\u540D\u5DF2\u88AB\u6CE8\u518C");
-  await create({ username: name, passHash: hashPassword(password), role: ROLE.USER });
-  persist({ username: name, role: ROLE.USER });
-  emit("auth:register", { username: name });
-  return { username: name, role: ROLE.USER };
 }
 async function logout() {
   persist(null);
@@ -609,22 +628,19 @@ async function changePassword(oldPassword, newPassword, confirm2) {
   if (!session) throw new Error("\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
   if (!is.password(newPassword)) throw new Error("\u65B0\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
   if (newPassword !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u65B0\u5BC6\u7801\u4E0D\u4E00\u81F4");
-  const ok = await verifyPassword(session.username, hashPassword(oldPassword));
-  if (!ok) throw new Error("\u5F53\u524D\u5BC6\u7801\u4E0D\u6B63\u786E");
-  await updatePassword(session.username, hashPassword(newPassword));
+  if (session.email && session.method !== "github" && session.method !== "email") {
+    await signInPassword(session.email, oldPassword);
+  }
+  await updatePassword(newPassword);
   emit("auth:password-changed");
 }
-function reconcileSession(users) {
+function reconcileSession(profiles = []) {
   const session = currentSession2();
-  if (!session) return;
-  const inUsersTable = !session.method || session.method === "password" || session.method === "phone";
-  if (!inUsersTable) return;
-  const found = users.find((u) => u.username === session.username);
-  if (!found) {
-    logout();
-    return;
+  if (!session || !session.uid) return;
+  const mine = profiles.find((p) => p.id === session.uid);
+  if (mine && mine.role && mine.role !== session.role) {
+    persist({ ...session, role: mine.role });
   }
-  if (found.role !== session.role) persist({ username: found.username, role: found.role });
 }
 
 // assets/js/services/permission.js
@@ -707,57 +723,69 @@ function canAccessView(view, session) {
 
 // assets/js/services/userService.js
 async function refreshUsers() {
-  const users = await list();
-  setUsers(users);
-  return users;
+  if (!state.session) {
+    setUsers([]);
+    return [];
+  }
+  try {
+    const users = await list();
+    setUsers(users);
+    return users;
+  } catch (err) {
+    console.warn("[users] \u8BFB\u53D6\u8D26\u53F7\u5217\u8868\u5931\u8D25:", err.message);
+    setUsers([]);
+    return [];
+  }
 }
 function listVisibleUsers() {
   return visibleUsers(state.users, state.session);
 }
-async function createAdmin(username, password) {
+function findTarget(username) {
+  const target = state.users.find((u) => u.username === username);
+  if (!target) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+  return target;
+}
+async function createAdmin2(username, password) {
   if (!canCreateAdmin(state.session)) throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u65B0\u589E\u7BA1\u7406\u5458");
   const name = String(username || "").trim();
   if (!is.username(name)) throw new Error("\u8D26\u53F7\u9700 3-20 \u4F4D\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
   if (!is.password(password)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
-  if (await exists(name)) throw new Error("\u8BE5\u8D26\u53F7\u5DF2\u5B58\u5728");
-  await create({ username: name, passHash: hashPassword(password), role: ROLE.ADMIN });
+  if (state.users.some((u) => u.username.toLowerCase() === name.toLowerCase())) throw new Error("\u8BE5\u8D26\u53F7\u5DF2\u5B58\u5728");
+  await createAdmin(name, password);
   await refreshUsers();
   emit("users:created", { username: name });
 }
-async function resetPassword(username, newPassword) {
-  const target = state.users.find((u) => u.username === username);
-  if (!target) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+async function resetPassword2(username, newPassword) {
+  const target = findTarget(username);
   if (!canResetPassword(target, state.session)) throw new Error("\u65E0\u6743\u9650\u91CD\u7F6E\u8BE5\u8D26\u53F7\u5BC6\u7801");
   if (!is.password(newPassword)) throw new Error("\u5BC6\u7801\u81F3\u5C11 6 \u4F4D");
-  await updatePassword(username, hashPassword(newPassword));
+  await resetPassword(target.uid, newPassword);
   emit("users:password-reset", { username });
 }
 async function setRole(username, role) {
-  const target = state.users.find((u) => u.username === username);
-  if (!target) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+  const target = findTarget(username);
   if (role !== ROLE.ADMIN && role !== ROLE.USER) throw new Error("\u89D2\u8272\u53EA\u80FD\u662F\u7BA1\u7406\u5458\u6216\u666E\u901A\u7528\u6237");
   if (!canChangeRole(target, state.session)) throw new Error("\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u8C03\u6574\u89D2\u8272");
   if (target.role === role) return;
-  await updateRole(username, role);
+  await updateRole(target.uid, role);
   await refreshUsers();
   emit("users:role-changed", { username, role });
 }
-async function removeUser(username) {
-  const target = state.users.find((u) => u.username === username);
-  if (!target) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
+async function removeUser2(username) {
+  const target = findTarget(username);
   if (!canDeleteUser(target, state.session)) throw new Error("\u65E0\u6743\u9650\u5220\u9664\u8BE5\u8D26\u53F7");
-  await remove(username);
+  await removeUser(target.uid);
   await refreshUsers();
   emit("users:deleted", { username });
 }
 
 // assets/js/data/fileRepo.js
-var TABLE2 = T.files;
+var TABLE = T.files;
 var BUCKET_NAME = BUCKET.files;
 async function list2() {
   countRequest();
   const rows2 = unwrap(
-    await db.from(TABLE2).select("id,name,size,type,uploader,created_at").order("created_at", { ascending: false }),
+    await db.from(TABLE).select("*").order("created_at", { ascending: false }),
     "\u6587\u4EF6\u5217\u8868\u52A0\u8F7D\u5931\u8D25"
   ) || [];
   return rows2.map((r) => ({
@@ -766,7 +794,9 @@ async function list2() {
     size: Number(r.size) || 0,
     type: r.type || "other",
     uploader: r.uploader || "",
-    time: formatTimestamp(r.created_at)
+    time: formatTimestamp(r.created_at),
+    /* 升级前没有这一列：undefined 时上层回落到 settings 里的旧清单 */
+    isPublic: typeof r.is_public === "boolean" ? r.is_public : void 0
   }));
 }
 async function uploadObject(path, file) {
@@ -779,11 +809,21 @@ async function removeObject(path) {
 }
 async function insert(meta) {
   countRequest();
-  unwrap(await db.from(TABLE2).insert(meta), "\u5199\u5165\u6587\u4EF6\u8BB0\u5F55\u5931\u8D25");
+  unwrap(await db.from(TABLE).insert(meta), "\u5199\u5165\u6587\u4EF6\u8BB0\u5F55\u5931\u8D25");
+}
+async function setPublic(id, on2) {
+  countRequest();
+  const { error } = await db.from(TABLE).update({ is_public: !!on2 }).eq("id", id);
+  if (error) {
+    const msg = String(error.message || "");
+    if (/column .* does not exist|schema cache/i.test(msg)) throw new Error("\u9700\u8981\u5148\u5728 Supabase \u6267\u884C\u5347\u7EA7\u811A\u672C upgrade-auth-rls.sql");
+    if (/row-level security|permission denied/i.test(msg)) throw new Error("\u6570\u636E\u5E93\u62D2\u7EDD\u4E86\u8FD9\u6B21\u4FEE\u6539\uFF1A\u8BF7\u786E\u8BA4\u5F53\u524D\u8D26\u53F7\u662F\u7BA1\u7406\u5458");
+    throw new Error("\u4FEE\u6539\u516C\u5F00\u72B6\u6001\u5931\u8D25\uFF1A" + msg);
+  }
 }
 async function removeRecord(id) {
   countRequest();
-  unwrap(await db.from(TABLE2).delete().eq("id", id), "\u5220\u9664\u6587\u4EF6\u8BB0\u5F55\u5931\u8D25");
+  unwrap(await db.from(TABLE).delete().eq("id", id), "\u5220\u9664\u6587\u4EF6\u8BB0\u5F55\u5931\u8D25");
 }
 function publicUrl(id, { width, height, resize = "cover" } = {}) {
   let url = `${SUPABASE.url}/storage/v1/object/public/${BUCKET_NAME}/${encodePath(id)}`;
@@ -800,10 +840,10 @@ function thumbUrl(file, width = 480, height = 320) {
 }
 
 // assets/js/data/settingsRepo.js
-var TABLE3 = T.settings;
+var TABLE2 = T.settings;
 async function load() {
   countRequest();
-  const rows2 = unwrap(await db.from(TABLE3).select("key,value"), "\u8BBE\u7F6E\u52A0\u8F7D\u5931\u8D25") || [];
+  const rows2 = unwrap(await db.from(TABLE2).select("key,value"), "\u8BBE\u7F6E\u52A0\u8F7D\u5931\u8D25") || [];
   const result = { globalBg: "", navLinks: [], featured: [] };
   rows2.forEach((row) => {
     if (row.key === SETTINGS_KEYS.navLinks) result.navLinks = Array.isArray(row.value) ? row.value : [];
@@ -816,7 +856,7 @@ async function load() {
 }
 async function save(key, value) {
   countRequest();
-  unwrap(await db.from(TABLE3).upsert({ key, value }), "\u8BBE\u7F6E\u4FDD\u5B58\u5931\u8D25");
+  unwrap(await db.from(TABLE2).upsert({ key, value }), "\u8BBE\u7F6E\u4FDD\u5B58\u5931\u8D25");
 }
 
 // assets/js/services/settingsService.js
@@ -881,12 +921,20 @@ function featuredIds() {
   return Array.isArray(state.settings.featured) ? state.settings.featured : [];
 }
 function isFeatured(fileId) {
+  const file = state.files.find((f) => f.id === fileId);
+  if (file && file.isPublic !== void 0) return file.isPublic === true;
   return featuredIds().includes(fileId);
 }
 async function setFeatured(fileId, on2) {
   if (!canFeatureFile(state.session)) throw new Error("\u4EC5\u7BA1\u7406\u5458\u53EF\u8BBE\u7F6E\u5BF9\u5916\u5C55\u793A");
   const id = String(fileId || "");
   if (!id) throw new Error("\u6587\u4EF6\u4E0D\u5B58\u5728");
+  const file = state.files.find((f) => f.id === id);
+  if (file && file.isPublic !== void 0) {
+    await setPublic(id, on2);
+    setFiles(state.files.map((f) => f.id === id ? { ...f, isPublic: !!on2 } : f));
+    return;
+  }
   const current = featuredIds();
   const next = on2 ? current.includes(id) ? current : [...current, id] : current.filter((x) => x !== id);
   if (next.length === current.length && on2 === current.includes(id)) return current;
@@ -960,8 +1008,8 @@ function isGuest() {
 }
 function visibleFiles() {
   if (!isGuest()) return state.files;
-  const allowed = new Set(featuredIds());
-  return state.files.filter((f) => allowed.has(f.id));
+  const legacy = new Set(featuredIds());
+  return state.files.filter((f) => f.isPublic === true || f.isPublic === void 0 && legacy.has(f.id));
 }
 function queryFiles({ keyword = "", type = "all", sort = "new" } = {}) {
   const kw = keyword.trim().toLowerCase();
@@ -1081,15 +1129,15 @@ async function fetchTextPreview(file) {
 }
 
 // assets/js/data/logRepo.js
-var TABLE4 = T.logs;
+var TABLE3 = T.logs;
 async function append({ msg, type = "info", username = "\u6E38\u5BA2" }) {
   countRequest();
-  const { error } = await db.from(TABLE4).insert({ msg, type, username });
+  const { error } = await db.from(TABLE3).insert({ msg, type, username });
   if (error) console.warn("[logRepo] \u65E5\u5FD7\u5199\u5165\u5931\u8D25:", error.message);
 }
 async function recent(limit = 60) {
   countRequest();
-  const { data, error } = await db.from(TABLE4).select("msg,type,username,created_at").order("created_at", { ascending: false }).limit(limit);
+  const { data, error } = await db.from(TABLE3).select("msg,type,username,created_at").order("created_at", { ascending: false }).limit(limit);
   if (error) {
     console.warn("[logRepo] \u65E5\u5FD7\u8BFB\u53D6\u5931\u8D25:", error.message);
     return [];
@@ -1098,13 +1146,13 @@ async function recent(limit = 60) {
 }
 async function purge() {
   countRequest();
-  const { error } = await db.from(TABLE4).delete().not("created_at", "is", null);
+  const { error } = await db.from(TABLE3).delete().not("created_at", "is", null);
   if (error) throw new Error("\u65E5\u5FD7\u6E05\u7406\u5931\u8D25\uFF1A" + error.message);
 }
 function subscribe(onInsert) {
   const channel = db.channel("logs-realtime").on(
     "postgres_changes",
-    { event: "INSERT", schema: "public", table: TABLE4 },
+    { event: "INSERT", schema: "public", table: TABLE3 },
     (payload) => onInsert(payload.new)
   ).subscribe();
   return () => db.removeChannel(channel);
@@ -1187,6 +1235,15 @@ async function purgeIfAllowed() {
   } catch (err) {
     console.warn("[logService] \u81EA\u52A8\u6E05\u7406\u5931\u8D25:", err.message);
   }
+}
+
+// assets/js/data/userRepo.js
+var TABLE4 = T.users;
+async function ping() {
+  countRequest();
+  const { error } = await db.from(TABLE4).select("username", { count: "exact", head: true });
+  if (error) throw error;
+  return true;
 }
 
 // assets/js/data/presenceRepo.js
@@ -2150,7 +2207,7 @@ function bindTable() {
     if (button.dataset.action === "delete") {
       if (!confirm(`\u786E\u5B9A\u5220\u9664\u7528\u6237\u300C${username}\u300D\u5417\uFF1F\u5176\u4E0A\u4F20\u7684\u6587\u4EF6\u4ECD\u4F1A\u4FDD\u7559\u3002`)) return;
       try {
-        await removeUser(username);
+        await removeUser2(username);
         toast("\u8D26\u53F7\u5DF2\u5220\u9664", "ok");
         add(`\u5220\u9664\u8D26\u53F7\u300C${username}\u300D`, "warn");
       } catch (err) {
@@ -2164,7 +2221,7 @@ async function submitAddUser() {
   const username = $("#au-user").value.trim();
   const password = $("#au-pass").value;
   try {
-    await createAdmin(username, password);
+    await createAdmin2(username, password);
     close("add-user-modal");
     toast(`\u5DF2\u521B\u5EFA\u7BA1\u7406\u5458\uFF1A${username}`, "ok");
     add(`\u65B0\u589E\u7BA1\u7406\u5458\u300C${username}\u300D`, "ok");
@@ -2176,7 +2233,7 @@ async function submitReset() {
   hideError("reset-err");
   const password = $("#reset-pass").value;
   try {
-    await resetPassword(resetTarget, password);
+    await resetPassword2(resetTarget, password);
     close("reset-modal");
     toast(`\u5DF2\u91CD\u7F6E\u300C${resetTarget}\u300D\u7684\u5BC6\u7801`, "ok");
     add(`\u91CD\u7F6E\u4E86\u300C${resetTarget}\u300D\u7684\u5BC6\u7801`, "warn");
@@ -3037,7 +3094,7 @@ async function sync() {
   syncing = true;
   try {
     await loadAll();
-    if (!state.logs.length) await pull();
+    if (state.session && !state.logs.length) await pull();
     if (state.ui.view === "dashboard") await refreshOnline();
   } catch (err) {
     console.warn("[app] \u540C\u6B65\u5931\u8D25:", err.message);
@@ -3055,7 +3112,7 @@ function startTimers() {
     });
   }, TIMING.ping);
   setInterval(() => {
-    touchPresence().catch(() => {
+    if (state.session) touchPresence().catch(() => {
     });
   }, TIMING.presence);
   setInterval(() => {

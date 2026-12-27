@@ -6,7 +6,8 @@
    ============================================================ */
 
 import * as settingsRepo from '../data/settingsRepo.js';
-import { state, setSettings } from '../core/store.js';
+import * as fileRepo from '../data/fileRepo.js';
+import { state, setSettings, setFiles } from '../core/store.js';
 import { PRESET_BGS, LIMITS, STORAGE_KEYS, SETTINGS_KEYS } from '../config.js';
 import { canFeatureFile } from './permission.js';
 
@@ -89,6 +90,10 @@ export function featuredIds() {
 }
 
 export function isFeatured(fileId) {
+  const file = state.files.find((f) => f.id === fileId);
+  /* 升级后：数据库列说了算 */
+  if (file && file.isPublic !== undefined) return file.isPublic === true;
+  /* 未升级：退回旧清单 */
   return featuredIds().includes(fileId);
 }
 
@@ -96,6 +101,14 @@ export async function setFeatured(fileId, on) {
   if (!canFeatureFile(state.session)) throw new Error('仅管理员可设置对外展示');
   const id = String(fileId || '');
   if (!id) throw new Error('文件不存在');
+
+  const file = state.files.find((f) => f.id === id);
+  /* 升级后：写 files.is_public，RLS 才会真正拦住游客 */
+  if (file && file.isPublic !== undefined) {
+    await fileRepo.setPublic(id, on);
+    setFiles(state.files.map((f) => (f.id === id ? { ...f, isPublic: !!on } : f)));
+    return;
+  }
 
   const current = featuredIds();
   const next = on

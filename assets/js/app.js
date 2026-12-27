@@ -102,7 +102,8 @@ async function sync() {
   syncing = true;
   try {
     await loadAll();
-    if (!state.logs.length) await logService.pull();
+    /* 日志表只对登录用户开放（RLS），游客不必白跑一趟 */
+    if (state.session && !state.logs.length) await logService.pull();
     if (state.ui.view === 'dashboard') await monitorService.refreshOnline();
   } catch (err) {
     console.warn('[app] 同步失败:', err.message);
@@ -124,7 +125,8 @@ function startTimers() {
   }, TIMING.ping);
 
   setInterval(() => {
-    monitorService.touchPresence().catch(() => {});
+    /* 在线状态需要登录身份，游客不上报 */
+    if (state.session) monitorService.touchPresence().catch(() => {});
   }, TIMING.presence);
 
   setInterval(() => {
