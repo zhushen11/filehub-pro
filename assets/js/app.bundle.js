@@ -1333,10 +1333,14 @@ function ensureVisitorId() {
 }
 var currentVisitorId = () => ensureVisitorId();
 async function touchPresence() {
-  const username = state.session?.username || "\u6E38\u5BA2";
-  await touch(ensureVisitorId(), username);
+  if (!state.session) return;
+  await touch(ensureVisitorId(), state.session.username);
 }
 async function refreshOnline() {
+  if (!state.session) {
+    patchMetrics({ online: 0 });
+    return 0;
+  }
   const cutoff = new Date(Date.now() - LIMITS.presenceTtlMs).toISOString();
   await pruneBefore(cutoff);
   const online = await count();
@@ -2624,7 +2628,7 @@ async function collect() {
   let rows2 = [];
   let degraded = false;
   try {
-    rows2 = await list3(onlineCutoff());
+    if (state.session) rows2 = await list3(onlineCutoff());
   } catch (err) {
     degraded = true;
     console.warn("[petAssistant] \u5728\u7EBF\u540D\u5355\u83B7\u53D6\u5931\u8D25:", err.message);

@@ -40,7 +40,8 @@ export async function collect() {
   let rows = [];
   let degraded = false;
   try {
-    rows = await presenceRepo.list(onlineCutoff());
+    /* 游客没有读在线名单的权限，跳过查询直接按"无人在线"处理 */
+    if (state.session) rows = await presenceRepo.list(onlineCutoff());
   } catch (err) {
     degraded = true;
     console.warn('[petAssistant] 在线名单获取失败:', err.message);

@@ -77,11 +77,17 @@ function ensureVisitorId() {
 export const currentVisitorId = () => ensureVisitorId();
 
 export async function touchPresence() {
-  const username = state.session?.username || '游客';
-  await presenceRepo.touch(ensureVisitorId(), username);
+  /* 游客不写在线表：presence 只允许登录用户读写，游客上报只会得到 401 */
+  if (!state.session) return;
+  await presenceRepo.touch(ensureVisitorId(), state.session.username);
 }
 
 export async function refreshOnline() {
+  /* 游客不读在线名单：连查询都会被 RLS 拒绝，直接返回 0 避免控制台噪音 */
+  if (!state.session) {
+    patchMetrics({ online: 0 });
+    return 0;
+  }
   const cutoff = new Date(Date.now() - LIMITS.presenceTtlMs).toISOString();
   await presenceRepo.pruneBefore(cutoff);
   const online = await presenceRepo.count();
