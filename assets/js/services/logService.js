@@ -109,11 +109,15 @@ export function subscribeRealtime() {
 
 /* ---------- 定时清理 ---------- */
 export async function purgeIfAllowed() {
+  /* 游客没有日志权限，不触发清理；普通用户也无权清空全部（RLS 会拒） */
+  if (!state.session) return;
   try {
     await logRepo.purge();
-    setLogs([]);
-    await add('已自动清除实时日志内容', 'sys');
   } catch (err) {
-    console.warn('[logService] 自动清理失败:', err.message);
+    console.warn('[logService] 日志库清理失败（可能只有管理员能清空）:', err.message);
   }
+  /* 无论库里删没删成功，本地缓冲和去重表先清空，避免旧文字一直挂在界面上 */
+  setLogs([]);
+  dedupe.clear();
+  await add('已自动清除实时日志内容和缓存', 'sys');
 }

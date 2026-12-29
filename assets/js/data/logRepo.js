@@ -32,7 +32,7 @@ export async function recent(limit = 60) {
 /** 清空全部日志（谨慎：会影响所有访客的"实时运行日志"） */
 export async function purge() {
   countRequest();
-  const { error } = await db.from(TABLE).delete().not('created_at', 'is', null);
+  const { error } = await db.from(TABLE).delete();
   if (error) throw new Error('日志清理失败：' + error.message);
 }
 

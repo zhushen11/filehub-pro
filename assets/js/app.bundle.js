@@ -1184,7 +1184,7 @@ async function recent(limit = 60) {
 }
 async function purge() {
   countRequest();
-  const { error } = await db.from(TABLE3).delete().not("created_at", "is", null);
+  const { error } = await db.from(TABLE3).delete();
   if (error) throw new Error("\u65E5\u5FD7\u6E05\u7406\u5931\u8D25\uFF1A" + error.message);
 }
 function subscribe(onInsert) {
@@ -1278,13 +1278,15 @@ function subscribeRealtime() {
   return unsubscribe;
 }
 async function purgeIfAllowed() {
+  if (!state.session) return;
   try {
     await purge();
-    setLogs([]);
-    await add("\u5DF2\u81EA\u52A8\u6E05\u9664\u5B9E\u65F6\u65E5\u5FD7\u5185\u5BB9", "sys");
   } catch (err) {
-    console.warn("[logService] \u81EA\u52A8\u6E05\u7406\u5931\u8D25:", err.message);
+    console.warn("[logService] \u65E5\u5FD7\u5E93\u6E05\u7406\u5931\u8D25\uFF08\u53EF\u80FD\u53EA\u6709\u7BA1\u7406\u5458\u80FD\u6E05\u7A7A\uFF09:", err.message);
   }
+  setLogs([]);
+  dedupe.clear();
+  await add("\u5DF2\u81EA\u52A8\u6E05\u9664\u5B9E\u65F6\u65E5\u5FD7\u5185\u5BB9\u548C\u7F13\u5B58", "sys");
 }
 
 // assets/js/data/presenceRepo.js
