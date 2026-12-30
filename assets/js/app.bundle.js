@@ -5,11 +5,12 @@ var APP = {
   build: "2025-12"
 };
 var SUPABASE = {
-  url: "https://gykqzvmjohilsxzopdwe.supabase.co",
-  // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/schema.sql）
-  key: "sb_publishable_4SuKagnYKc8bwCGo_FbzWg_UwMivbEB",
+  url: "https://cwkkcmtxxcecrehhhqax.supabase.co",
+  // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/init-new.sql）
+  key: "sb_publishable_aNIugzG6ex1wg_MAmmTxkA_F8ND0S_A",
   tables: { users: "users", files: "files", settings: "settings", logs: "logs", presence: "presence", profiles: "profiles" },
-  buckets: { files: "files", icons: "avatars" },
+  // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
+  buckets: { image: "yftop", doc: "yftxt", icons: "xttop", pet: "jbotai" },
   iconFolder: "pics"
 };
 var AUTH = {
@@ -819,7 +820,9 @@ async function removeUser2(username) {
 
 // assets/js/data/fileRepo.js
 var TABLE = T.files;
-var BUCKET_NAME = BUCKET.files;
+function bucketFor(type) {
+  return type === "image" ? SUPABASE.buckets.image : SUPABASE.buckets.doc;
+}
 async function list2() {
   countRequest();
   const rows2 = unwrap(
@@ -837,13 +840,15 @@ async function list2() {
     isPublic: typeof r.is_public === "boolean" ? r.is_public : void 0
   }));
 }
-async function uploadObject(path, file) {
+async function uploadObject(path, file, type) {
   countRequest();
-  unwrap(await db.storage.from(BUCKET_NAME).upload(path, file), `\u4E0A\u4F20\u300C${file.name}\u300D\u5931\u8D25`);
+  const bucket = bucketFor(type);
+  unwrap(await db.storage.from(bucket).upload(path, file), `\u4E0A\u4F20\u300C${file.name}\u300D\u5931\u8D25`);
 }
-async function removeObject(path) {
+async function removeObject(path, type) {
   countRequest();
-  unwrap(await db.storage.from(BUCKET_NAME).remove([path]), "\u5220\u9664\u5B58\u50A8\u5BF9\u8C61\u5931\u8D25");
+  const bucket = bucketFor(type);
+  unwrap(await db.storage.from(bucket).remove([path]), "\u5220\u9664\u5B58\u50A8\u5BF9\u8C61\u5931\u8D25");
 }
 async function insert(meta) {
   countRequest();
@@ -863,8 +868,9 @@ async function removeRecord(id) {
   countRequest();
   unwrap(await db.from(TABLE).delete().eq("id", id), "\u5220\u9664\u6587\u4EF6\u8BB0\u5F55\u5931\u8D25");
 }
-function publicUrl(id, { width, height, resize = "cover" } = {}) {
-  let url = `${SUPABASE.url}/storage/v1/object/public/${BUCKET_NAME}/${encodePath(id)}`;
+function publicUrl(id, type, { width, height, resize = "cover" } = {}) {
+  const bucket = bucketFor(type);
+  let url = `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodePath(id)}`;
   if (width) {
     url += `?width=${width}`;
     if (height) url += `&height=${height}`;
@@ -874,7 +880,7 @@ function publicUrl(id, { width, height, resize = "cover" } = {}) {
 }
 function thumbUrl(file, width = 480, height = 320) {
   if (file.type !== "image") return "";
-  return publicUrl(file.id, { width, height });
+  return publicUrl(file.id, file.type, { width, height });
 }
 
 // assets/js/data/settingsRepo.js
@@ -1082,7 +1088,7 @@ function findById(id) {
   return state.files.find((f) => f.id === id) || null;
 }
 function previewUrl(file) {
-  return publicUrl(file.id);
+  return publicUrl(file.id, file.type);
 }
 function thumbnailUrl(file) {
   return thumbUrl(file);
@@ -1098,16 +1104,17 @@ async function uploadFiles(files2, hooks = {}) {
       continue;
     }
     const path = buildObjectPath(file);
+    const kind = fileKindOf(file.name);
     hooks.onStart?.(file, path);
     try {
       hooks.onProgress?.(file, 15);
-      await uploadObject(path, file);
+      await uploadObject(path, file, kind);
       hooks.onProgress?.(file, 75);
       await insert({
         id: path,
         name: file.name,
         size: file.size,
-        type: fileKindOf(file.name),
+        type: kind,
         uploader: session.username
       });
       hooks.onProgress?.(file, 100);
@@ -1133,7 +1140,7 @@ async function deleteFile(file) {
     }
   }
   try {
-    await withTimeout(removeObject(file.id), TIMING.requestTimeout, "\u5BF9\u8C61\u5220\u9664\u8D85\u65F6");
+    await withTimeout(removeObject(file.id, file.type), TIMING.requestTimeout, "\u5BF9\u8C61\u5220\u9664\u8D85\u65F6");
   } catch (err) {
     console.warn("[fileService] \u5B58\u50A8\u5BF9\u8C61\u5220\u9664\u5931\u8D25\uFF0C\u53EF\u80FD\u4EA7\u751F\u5B64\u513F\u6587\u4EF6:", err.message);
   }

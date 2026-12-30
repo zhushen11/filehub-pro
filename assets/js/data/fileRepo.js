@@ -7,12 +7,16 @@
    这一层只负责"存取"，不做权限判断、不碰界面。
    ============================================================ */
 
-import { db, T, BUCKET, unwrap, countRequest } from './client.js';
+import { db, T, unwrap, countRequest } from './client.js';
 import { SUPABASE } from '../config.js';
 import { formatTimestamp, encodePath } from '../utils.js';
 
 const TABLE = T.files;
-const BUCKET_NAME = BUCKET.files;
+
+/** 图片进 yftop，其余（视频/文本/文档/其他）进 yftxt */
+function bucketFor(type) {
+  return type === 'image' ? SUPABASE.buckets.image : SUPABASE.buckets.doc;
+}
 
 export async function list() {
   countRequest();
@@ -36,14 +40,16 @@ export async function list() {
   }));
 }
 
-export async function uploadObject(path, file) {
+export async function uploadObject(path, file, type) {
   countRequest();
-  unwrap(await db.storage.from(BUCKET_NAME).upload(path, file), `上传「${file.name}」失败`);
+  const bucket = bucketFor(type);
+  unwrap(await db.storage.from(bucket).upload(path, file), `上传「${file.name}」失败`);
 }
 
-export async function removeObject(path) {
+export async function removeObject(path, type) {
   countRequest();
-  unwrap(await db.storage.from(BUCKET_NAME).remove([path]), '删除存储对象失败');
+  const bucket = bucketFor(type);
+  unwrap(await db.storage.from(bucket).remove([path]), '删除存储对象失败');
 }
 
 export async function insert(meta) {
@@ -69,8 +75,9 @@ export async function removeRecord(id) {
 }
 
 /** 公开访问地址（可选图片变换参数） */
-export function publicUrl(id, { width, height, resize = 'cover' } = {}) {
-  let url = `${SUPABASE.url}/storage/v1/object/public/${BUCKET_NAME}/${encodePath(id)}`;
+export function publicUrl(id, type, { width, height, resize = 'cover' } = {}) {
+  const bucket = bucketFor(type);
+  let url = `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodePath(id)}`;
   if (width) {
     url += `?width=${width}`;
     if (height) url += `&height=${height}`;
@@ -82,5 +89,5 @@ export function publicUrl(id, { width, height, resize = 'cover' } = {}) {
 /** 缩略图地址：交给 Supabase 图片变换，不再本地生成 base64 */
 export function thumbUrl(file, width = 480, height = 320) {
   if (file.type !== 'image') return '';
-  return publicUrl(file.id, { width, height });
+  return publicUrl(file.id, file.type, { width, height });
 }

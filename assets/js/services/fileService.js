@@ -77,7 +77,7 @@ export function findById(id) {
 }
 
 export function previewUrl(file) {
-  return fileRepo.publicUrl(file.id);
+  return fileRepo.publicUrl(file.id, file.type);
 }
 
 export function thumbnailUrl(file) {
@@ -104,18 +104,19 @@ export async function uploadFiles(files, hooks = {}) {
     }
 
     const path = buildObjectPath(file);
+    const kind = fileKindOf(file.name);
     hooks.onStart?.(file, path);
 
     try {
       hooks.onProgress?.(file, 15);
-      await fileRepo.uploadObject(path, file);
+      await fileRepo.uploadObject(path, file, kind);
 
       hooks.onProgress?.(file, 75);
       await fileRepo.insert({
         id: path,
         name: file.name,
         size: file.size,
-        type: fileKindOf(file.name),
+        type: kind,
         uploader: session.username
       });
 
@@ -151,7 +152,7 @@ export async function deleteFile(file) {
 
   // 再删对象：失败只告警（留下孤儿对象好过留下"删不掉的记录"）
   try {
-    await withTimeout(fileRepo.removeObject(file.id), TIMING.requestTimeout, '对象删除超时');
+    await withTimeout(fileRepo.removeObject(file.id, file.type), TIMING.requestTimeout, '对象删除超时');
   } catch (err) {
     console.warn('[fileService] 存储对象删除失败，可能产生孤儿文件:', err.message);
   }

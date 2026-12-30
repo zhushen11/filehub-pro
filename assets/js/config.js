@@ -13,11 +13,12 @@ export const APP = {
 
 /* ---------- Supabase ---------- */
 export const SUPABASE = {
-  url: 'https://gykqzvmjohilsxzopdwe.supabase.co',
-  // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/schema.sql）
-  key: 'sb_publishable_4SuKagnYKc8bwCGo_FbzWg_UwMivbEB',
+  url: 'https://cwkkcmtxxcecrehhhqax.supabase.co',
+  // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/init-new.sql）
+  key: 'sb_publishable_aNIugzG6ex1wg_MAmmTxkA_F8ND0S_A',
   tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence', profiles: 'profiles' },
-  buckets: { files: 'files', icons: 'avatars' },
+  // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
+  buckets: { image: 'yftop', doc: 'yftxt', icons: 'xttop', pet: 'jbotai' },
   iconFolder: 'pics'
 };
 
