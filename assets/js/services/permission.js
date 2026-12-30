@@ -97,20 +97,28 @@ export function visibleUsers(users, session) {
   return [];
 }
 
-/* ---------- 页面 ---------- */
+/* ---------- 页面 ----------
+ * 可见性分级：
+ *   普通用户 user：文件广场 / 运行状态 / 聊天 / 隐私 / 设置
+ *   管理员 admin：文件广场 / 运行状态 / 隐私 / 设置 / 用户管理 / 导航
+ *   超级管理员 super：以上全部 + 服务器文件夹（专属）
+ */
 export function canAccessView(view, session) {
   switch (view) {
     case 'files':
       return true;
     case 'dashboard':
-      /* 运行状态含在线用户、日志等，游客不开放 */
-      return isLoggedIn(session);
-    case 'admin':
+    case 'privacy':
     case 'settings':
+    case 'admin':
       return isLoggedIn(session);
+    case 'chat':
+      /* 聊天：普通用户与超管可见，管理员不可见 */
+      return isLoggedIn(session) && session.role !== ROLE.ADMIN;
     case 'users':
-      return isAdmin(session);
     case 'navs':
+      return isAdmin(session);
+    case 'server':
       return isSuper(session);
     default:
       return false;

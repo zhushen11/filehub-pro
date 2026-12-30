@@ -11,7 +11,14 @@ var SUPABASE = {
   tables: { users: "users", files: "files", settings: "settings", logs: "logs", presence: "presence", profiles: "profiles" },
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: "yftop", doc: "yftxt", icons: "xttop", pet: "jbotai" },
-  iconFolder: "pics"
+  iconFolder: "pics",
+  // 超管专属「服务器文件夹」面板可见的桶（key 对应 buckets）
+  serverBuckets: [
+    { key: "image", name: "yftop \xB7 \u7528\u6237\u56FE\u7247" },
+    { key: "doc", name: "yftxt \xB7 \u7528\u6237\u6587\u6863" },
+    { key: "icons", name: "xttop \xB7 \u7CFB\u7EDF\u56FE\u6807" },
+    { key: "pet", name: "jbotai \xB7 \u684C\u5BA0\u7D20\u6750" }
+  ]
 };
 var AUTH = {
   password: true,
@@ -129,7 +136,7 @@ var SETTINGS_KEYS = {
   navLinks: "nav_links",
   globalBg: "global_bg"
 };
-var VIEWS = ["files", "dashboard", "admin", "users", "navs", "settings"];
+var VIEWS = ["files", "dashboard", "chat", "privacy", "settings", "admin", "users", "navs", "server"];
 var PRESET_BGS = [
   { name: "\u6DF1\u9083\u84DD\u7D2B", css: "linear-gradient(135deg,#0f172a,#1e1b4b 50%,#312e81)" },
   { name: "\u6697\u591C\u7D2B", css: "linear-gradient(135deg,#0b0f1a,#2e1065 55%,#4c1d95)" },
@@ -747,13 +754,16 @@ function canAccessView(view, session) {
     case "files":
       return true;
     case "dashboard":
-      return isLoggedIn(session);
-    case "admin":
+    case "privacy":
     case "settings":
+    case "admin":
       return isLoggedIn(session);
+    case "chat":
+      return isLoggedIn(session) && session.role !== ROLE.ADMIN;
     case "users":
-      return isAdmin(session);
     case "navs":
+      return isAdmin(session);
+    case "server":
       return isSuper(session);
     default:
       return false;
@@ -1399,10 +1409,13 @@ function renderNav() {
   const session = state.session;
   const logged = isLoggedIn(session);
   toggle("nav-dashboard", logged);
-  toggle("nav-admin-files", logged);
+  toggle("nav-privacy", logged);
   toggle("nav-settings", logged);
+  toggle("nav-admin-files", logged);
+  toggle("nav-chat", logged && session.role !== ROLE.ADMIN);
   toggle("nav-users", isAdmin(session));
-  toggle("nav-navs", isSuper(session));
+  toggle("nav-navs", isAdmin(session));
+  toggle("nav-server", isSuper(session));
   toggle("user-area-guest", !logged);
   toggle("user-area-login", logged);
   if (logged) {
@@ -2458,6 +2471,168 @@ function initSettingsUI() {
   });
 }
 
+// assets/js/ui/chatUI.js
+var messages = [
+  { from: "system", text: "\u6B22\u8FCE\u6765\u5230\u804A\u5929\u7A97\u53E3\uFF0C\u6D88\u606F\u540C\u6B65\u529F\u80FD\u63A5\u5165\u4E2D\u3002", time: formatClock() }
+];
+function renderChat() {
+  const box = $("#chat-messages");
+  if (!box) return;
+  box.innerHTML = messages.map((m) => {
+    const mine = m.from === "me";
+    const align = mine ? "justify-end" : "justify-start";
+    const bubble = mine ? "bg-indigo-500/80 text-white" : "bg-white/10 text-slate-200";
+    return `<div class="flex ${align}">
+        <div class="max-w-[70%] ${bubble} rounded-2xl px-4 py-2.5">
+          <div class="text-[10px] opacity-70 mb-0.5">${escapeHtml(mine ? state.session?.username || "\u6211" : "\u7CFB\u7EDF")} \xB7 ${escapeHtml(m.time)}</div>
+          <div class="text-sm whitespace-pre-wrap break-words">${escapeHtml(m.text)}</div>
+        </div>
+      </div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+function sendMessage() {
+  const input = $("#chat-input");
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  messages.push({ from: "me", text, time: formatClock() });
+  input.value = "";
+  renderChat();
+  toast("\u804A\u5929\u8BB0\u5F55\u63A5\u53E3\u63A5\u5165\u4E2D\uFF0C\u6D88\u606F\u4EC5\u4FDD\u5B58\u5728\u672C\u673A", "info");
+}
+function initChatUI() {
+  const sendBtn = $("#btn-chat-send");
+  const input = $("#chat-input");
+  if (sendBtn) sendBtn.addEventListener("click", sendMessage);
+  if (input) {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+  }
+  renderChat();
+}
+function renderChatView() {
+  renderChat();
+}
+
+// assets/js/ui/serverUI.js
+var SUPABASE2 = SUPABASE;
+var items = [];
+function selectedBucket() {
+  const sel = $("#server-bucket");
+  const key = sel?.value || SUPABASE.serverBuckets[0].key;
+  const found = SUPABASE.serverBuckets.find((b) => b.key === key) || SUPABASE.serverBuckets[0];
+  return found;
+}
+function prefix() {
+  const raw = ($("#server-prefix")?.value || "").trim();
+  return raw && !raw.endsWith("/") ? raw + "/" : raw;
+}
+function bucketUrl(bucket, path) {
+  return `${SUPABASE2.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
+}
+async function refresh() {
+  const box = $("#server-list");
+  const empty = $("#server-empty");
+  const summary = $("#server-summary");
+  if (!box) return;
+  const { key, name } = selectedBucket();
+  const bucket = SUPABASE2.buckets[key];
+  const pfx = prefix();
+  const { data, error } = await db.storage.from(bucket).list(pfx, { limit: 500 });
+  if (error) {
+    toast("\u8BFB\u53D6\u6587\u4EF6\u5939\u5931\u8D25\uFF1A" + error.message, "err");
+    return;
+  }
+  items = data || [];
+  const files2 = items.filter((o) => !o.name.endsWith("/"));
+  const dirs = items.filter((o) => o.name.endsWith("/"));
+  if (summary) {
+    summary.textContent = `${name} \xB7 ${files2.length} \u4E2A\u6587\u4EF6${dirs.length ? ` \xB7 ${dirs.length} \u4E2A\u76EE\u5F55` : ""}`;
+  }
+  if (!items.length) {
+    box.innerHTML = "";
+    empty?.classList.remove("hidden");
+    return;
+  }
+  empty?.classList.add("hidden");
+  box.innerHTML = items.map((o) => {
+    const isDir = o.name.endsWith("/");
+    const full = pfx + o.name;
+    const size = isDir ? "" : formatSize(o.metadata?.size || 0);
+    const icon = isDir ? "fa-folder" : "fa-file-o";
+    return `<div class="flex items-center gap-3 px-5 py-3">
+        <i class="fa ${icon} ${isDir ? "text-amber-400" : "text-slate-400"}"></i>
+        <div class="flex-1 min-w-0">
+          <div class="text-sm text-slate-200 truncate">${escapeHtml(o.name)}</div>
+          <div class="text-[11px] text-slate-500">${escapeHtml(full)}${size ? ` \xB7 ${size}` : ""}</div>
+        </div>
+        ${isDir ? "" : `
+          <a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, full)}" target="_blank" rel="noopener">\u67E5\u770B</a>
+          <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(full)}"><i class="fa fa-trash"></i></button>`}
+      </div>`;
+  }).join("");
+  box.querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", () => removeObject2(btn.dataset.del));
+  });
+}
+async function removeObject2(fullPath) {
+  if (!fullPath) return;
+  if (!confirm("\u786E\u5B9A\u5220\u9664\u300C" + fullPath + "\u300D\u5417\uFF1F")) return;
+  const bucket = SUPABASE2.buckets[selectedBucket().key];
+  const { error } = await db.storage.from(bucket).remove([fullPath]);
+  if (error) {
+    toast("\u5220\u9664\u5931\u8D25\uFF1A" + error.message, "err");
+    return;
+  }
+  toast("\u5DF2\u5220\u9664", "ok");
+  refresh();
+}
+async function handleUpload(fileList) {
+  const files2 = Array.from(fileList || []);
+  if (!files2.length) return;
+  const bucket = SUPABASE2.buckets[selectedBucket().key];
+  const pfx = prefix();
+  let ok = 0;
+  for (const file of files2) {
+    const path = pfx + file.name;
+    const { error } = await db.storage.from(bucket).upload(path, file, { upsert: true });
+    if (error) {
+      toast(`\u300C${file.name}\u300D\u4E0A\u4F20\u5931\u8D25\uFF1A${error.message}`, "err");
+      continue;
+    }
+    ok += 1;
+  }
+  if (ok) toast(`\u5DF2\u4E0A\u4F20 ${ok} \u4E2A\u6587\u4EF6`, "ok");
+  refresh();
+}
+function initServerUI() {
+  const sel = $("#server-bucket");
+  if (sel) {
+    sel.innerHTML = SUPABASE.serverBuckets.map((b) => `<option value="${b.key}">${escapeHtml(b.name)}</option>`).join("");
+    sel.addEventListener("change", refresh);
+  }
+  const refreshBtn = $("#btn-server-refresh");
+  if (refreshBtn) refreshBtn.addEventListener("click", refresh);
+  const uploadBtn = $("#btn-server-upload");
+  const fileInput = $("#server-file");
+  if (uploadBtn && fileInput) {
+    uploadBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      handleUpload(fileInput.files);
+      fileInput.value = "";
+    });
+  }
+  const prefixInput = $("#server-prefix");
+  if (prefixInput) prefixInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") refresh();
+  });
+}
+function renderServerView() {
+  refresh();
+}
+
 // assets/js/ui/iconCarousel.js
 var BUCKET2 = SUPABASE.buckets.icons;
 var FOLDER = SUPABASE.iconFolder;
@@ -2950,7 +3125,7 @@ function agoText(ts) {
   if (m < 60) return `${m} \u5206\u949F\u524D\u6D3B\u8DC3`;
   return formatTimestamp(new Date(ts).toISOString());
 }
-async function refresh(showSpinner = false) {
+async function refresh2(showSpinner = false) {
   if (showSpinner) {
     const body = $("#pet-panel-body");
     if (body) body.innerHTML = `<div class="pet-loading"><i class="fa fa-spinner fa-spin"></i> \u6B63\u5728\u8BFB\u53D6\u2026</div>`;
@@ -2975,9 +3150,9 @@ function openPanel() {
   panelOpen = true;
   panelEl.classList.add("is-open");
   renderPanel();
-  refresh(true);
+  refresh2(true);
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(() => refresh(false), PET.panelRefreshMs);
+  refreshTimer = setInterval(() => refresh2(false), PET.panelRefreshMs);
 }
 function closePanel() {
   if (!panelEl) return;
@@ -3091,7 +3266,7 @@ function mountPet() {
     const action = el.dataset.pet;
     if (action === "panel") openPanel();
     else if (action === "close") closePanel();
-    else if (action === "refresh") refresh(true);
+    else if (action === "refresh") refresh2(true);
     else if (action === "hide") hidePet();
     else if (action === "tab" && el.dataset.tab) {
       activeTab = el.dataset.tab;
@@ -3147,19 +3322,19 @@ function mountPet() {
     if (!metrics.ready && snapshot?.ready) engine.alert("\u6570\u636E\u5E93\u8FDE\u4E0D\u4E0A\u4E86\uFF0C\u6211\u53BB\u770B\u770B");
   });
   on("files:changed", () => {
-    if (panelOpen) refresh(false);
+    if (panelOpen) refresh2(false);
   });
   tickTimer = setInterval(() => engine.tick(), 15e3);
   talkTimer = setInterval(async () => {
     if (panelOpen || document.hidden || engine.state.speech) return;
-    if (!snapshot) await refresh(false);
+    if (!snapshot) await refresh2(false);
     engine.say(smallTalk(snapshot), PET.talkHoldMs);
   }, PET.talkEveryMs);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) showBubble(null);
   });
   if (isPetHidden()) root.classList.add("is-hidden");
-  refresh(false);
+  refresh2(false);
   setTimeout(() => {
     if (!engine.state.speech) engine.say("\u6211\u662F\u5C0F\u9C7C\uFF0C\u53CC\u51FB\u6211\u770B\u8FD0\u884C\u72B6\u6001\uFF5E", 6e3);
   }, 1200);
@@ -3186,7 +3361,7 @@ function isPetHidden() {
 function navigate(view) {
   const target = VIEWS.includes(view) ? view : "files";
   if (!canAccessView(target, state.session)) {
-    toast(target === "navs" ? "\u65E0\u6743\u9650\uFF1A\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u8BBF\u95EE" : "\u8BF7\u5148\u767B\u5F55\u540E\u518D\u4F7F\u7528\u8BE5\u529F\u80FD", "warn");
+    toast(target === "server" ? "\u65E0\u6743\u9650\uFF1A\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u8BBF\u95EE" : "\u8BF7\u5148\u767B\u5F55\u540E\u518D\u4F7F\u7528\u8BE5\u529F\u80FD", "warn");
     if (target !== "files") return navigate("files");
     return;
   }
@@ -3216,6 +3391,14 @@ function navigate(view) {
       break;
     case "settings":
       renderSettings();
+      break;
+    case "chat":
+      renderChatView();
+      break;
+    case "privacy":
+      break;
+    case "server":
+      renderServerView();
       break;
     default:
       break;
@@ -3296,6 +3479,8 @@ async function boot() {
   initUsersUI();
   initNavAdminUI();
   initSettingsUI();
+  initChatUI();
+  initServerUI();
   initIconCarousel();
   mountPet();
   bindDismissals(["auth-modal", "add-user-modal", "reset-modal", "pass-modal", "preview-modal"]);

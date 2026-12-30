@@ -78,10 +78,13 @@
     </div>
     <div class="nav-item active" data-view="files"><i class="fa fa-folder-open"></i><span>文件广场</span></div>
     <div id="nav-dashboard" class="nav-item hidden" data-view="dashboard"><i class="fa fa-tachometer"></i><span>运行状态</span></div>
+    <div id="nav-chat" class="nav-item hidden" data-view="chat"><i class="fa fa-comments"></i><span>聊天</span></div>
+    <div id="nav-privacy" class="nav-item hidden" data-view="privacy"><i class="fa fa-shield"></i><span>隐私</span></div>
+    <div id="nav-settings" class="nav-item hidden" data-view="settings"><i class="fa fa-paint-brush"></i><span>设置</span></div>
     <div class="nav-item hidden" id="nav-admin-files" data-view="admin"><i class="fa fa-cloud-upload"></i><span>文件管理</span></div>
     <div class="nav-item hidden" id="nav-users" data-view="users"><i class="fa fa-users"></i><span>用户管理</span></div>
-    <div class="nav-item hidden" id="nav-navs" data-view="navs"><i class="fa fa-link"></i><span>导航管理</span></div>
-    <div class="nav-item hidden" id="nav-settings" data-view="settings"><i class="fa fa-paint-brush"></i><span>外观设置</span></div>
+    <div class="nav-item hidden" id="nav-navs" data-view="navs"><i class="fa fa-link"></i><span>导航</span></div>
+    <div class="nav-item hidden" id="nav-server" data-view="server"><i class="fa fa-server"></i><span>服务器文件夹</span></div>
     <div id="custom-navs" class="flex items-center gap-1"></div>
     <div class="ml-auto flex items-center gap-2 shrink-0">
       <div id="user-area-guest" class="flex items-center gap-2">
@@ -269,6 +272,76 @@
         </div>
         <p class="text-xs text-slate-500 mt-4 leading-relaxed">提示：个人背景保存在本浏览器；超级管理员点「设为全局背景」后，所有访客都会看到该背景。</p>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== 视图：聊天 ==================== -->
+  <div id="view-chat" class="hidden fade-in">
+    <h2 class="text-2xl font-bold text-white mb-1">聊天</h2>
+    <p class="text-slate-400 text-sm mb-6">与站内成员交流 · 消息实时同步</p>
+    <div class="glass-card p-5">
+      <div id="chat-messages" class="h-[320px] overflow-y-auto space-y-3 pr-2 mb-4"></div>
+      <div class="flex gap-3">
+        <input id="chat-input" class="input-dark flex-1" placeholder="输入消息…" maxlength="500">
+        <button id="btn-chat-send" class="btn-primary"><i class="fa fa-paper-plane mr-1"></i>发送</button>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-3"><i class="fa fa-info-circle mr-1"></i>聊天记录接口接入中，当前消息仅保存在本机。</p>
+    </div>
+  </div>
+
+  <!-- ==================== 视图：隐私 ==================== -->
+  <div id="view-privacy" class="hidden fade-in">
+    <h2 class="text-2xl font-bold text-white mb-1">隐私与用户协议</h2>
+    <p class="text-slate-400 text-sm mb-6">使用本服务即表示你已阅读并同意以下条款</p>
+    <div class="glass-card p-5 space-y-5 text-sm leading-relaxed text-slate-300">
+      <section>
+        <h3 class="font-semibold text-white mb-2"><i class="fa fa-shield text-indigo-400 mr-2"></i>我们收集的信息</h3>
+        <p class="text-slate-400">账号信息（账号名、邮箱或手机号）、你主动上传的文件与在线行为记录（登录时间、在线状态、操作日志）。这些数据仅用于提供文件存储、身份识别与运行状态展示。</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-white mb-2"><i class="fa fa-lock text-indigo-400 mr-2"></i>信息的使用</h3>
+        <p class="text-slate-400">数据存储于 Supabase 云端；管理员可在权限范围内查看账号与文件记录。我们不会将你的个人信息出售给第三方，也不会用于与本服务无关的用途。</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-white mb-2"><i class="fa fa-user text-indigo-400 mr-2"></i>你的权利</h3>
+        <p class="text-slate-400">你可以随时修改密码、删除自己上传的文件；如需注销账号或导出个人数据，请联系超级管理员处理。公开广场中的内容由管理员主动对外展示，未公开的文件不会被游客浏览。</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-white mb-2"><i class="fa fa-exclamation-triangle text-indigo-400 mr-2"></i>使用规范</h3>
+        <p class="text-slate-400">请勿上传违法违规、侵犯他人权益或包含恶意代码的内容；违规内容管理员有权删除并按规则停用账号。上传文件请自行留存本地备份。</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== 视图：服务器文件夹（超管专属） ==================== -->
+  <div id="view-server" class="hidden fade-in">
+    <div class="flex items-center justify-between mb-2 flex-wrap gap-3">
+      <div>
+        <h2 class="text-2xl font-bold text-white mb-1">服务器文件夹</h2>
+        <p class="text-slate-400 text-sm">按文件夹（存储桶与目录）上传、查看、删除指定内容 · 仅超级管理员可用</p>
+      </div>
+    </div>
+    <div class="glass-card p-5 mb-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">文件夹（存储桶）</label>
+          <select id="server-bucket" class="input-dark"></select>
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">目录前缀（可留空）</label>
+          <input id="server-prefix" class="input-dark" placeholder="例如 pics/">
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-server-refresh" class="btn-ghost flex-1"><i class="fa fa-refresh mr-1"></i>刷新</button>
+          <button id="btn-server-upload" class="btn-primary flex-1"><i class="fa fa-upload mr-1"></i>上传到此文件夹</button>
+          <input type="file" id="server-file" multiple class="hidden">
+        </div>
+        <div class="text-xs text-slate-500 self-center" id="server-summary"></div>
+      </div>
+    </div>
+    <div class="glass-card overflow-hidden">
+      <div id="server-list" class="divide-y divide-white/5"></div>
+      <div id="server-empty" class="hidden text-center py-16 text-slate-500"><i class="fa fa-folder-open-o text-4xl mb-3 opacity-50"></i><p>该文件夹下暂无内容</p></div>
     </div>
   </div>
 

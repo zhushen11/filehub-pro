@@ -19,7 +19,14 @@ export const SUPABASE = {
   tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence', profiles: 'profiles' },
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: 'yftop', doc: 'yftxt', icons: 'xttop', pet: 'jbotai' },
-  iconFolder: 'pics'
+  iconFolder: 'pics',
+  // 超管专属「服务器文件夹」面板可见的桶（key 对应 buckets）
+  serverBuckets: [
+    { key: 'image', name: 'yftop · 用户图片' },
+    { key: 'doc', name: 'yftxt · 用户文档' },
+    { key: 'icons', name: 'xttop · 系统图标' },
+    { key: 'pet', name: 'jbotai · 桌宠素材' }
+  ]
 };
 
 /* ---------- 登录方式 ----------
@@ -133,7 +140,7 @@ export const SETTINGS_KEYS = {
 };
 
 /* ---------- 视图 ---------- */
-export const VIEWS = ['files', 'dashboard', 'admin', 'users', 'navs', 'settings'];
+export const VIEWS = ['files', 'dashboard', 'chat', 'privacy', 'settings', 'admin', 'users', 'navs', 'server'];
 
 /* ---------- 背景预设 ---------- */
 export const PRESET_BGS = [

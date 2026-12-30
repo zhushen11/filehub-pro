@@ -30,6 +30,8 @@ import { initDashboardUI, renderDashboard, tickUptime } from './ui/dashboardUI.j
 import { initUsersUI, renderUsers } from './ui/usersUI.js';
 import { initNavAdminUI, renderNavList } from './ui/navAdminUI.js';
 import { initSettingsUI, renderSettings } from './ui/settingsUI.js';
+import { initChatUI, renderChatView } from './ui/chatUI.js';
+import { initServerUI, renderServerView } from './ui/serverUI.js';
 import { initIconCarousel } from './ui/iconCarousel.js';
 import { bindDismissals } from './ui/modal.js';
 import { toast } from './ui/toast.js';
@@ -40,7 +42,7 @@ function navigate(view) {
   const target = VIEWS.includes(view) ? view : 'files';
 
   if (!canAccessView(target, state.session)) {
-    toast(target === 'navs' ? '无权限：仅超级管理员可访问' : '请先登录后再使用该功能', 'warn');
+    toast(target === 'server' ? '无权限：仅超级管理员可访问' : '请先登录后再使用该功能', 'warn');
     if (target !== 'files') return navigate('files');
     return;
   }
@@ -71,6 +73,14 @@ function navigate(view) {
       break;
     case 'settings':
       renderSettings();
+      break;
+    case 'chat':
+      renderChatView();
+      break;
+    case 'privacy':
+      break;
+    case 'server':
+      renderServerView();
       break;
     default:
       break;
@@ -171,6 +181,8 @@ async function boot() {
   initUsersUI();
   initNavAdminUI();
   initSettingsUI();
+  initChatUI();
+  initServerUI();
   initIconCarousel();
   mountPet();
   bindDismissals(['auth-modal', 'add-user-modal', 'reset-modal', 'pass-modal', 'preview-modal']);

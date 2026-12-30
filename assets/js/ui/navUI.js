@@ -8,7 +8,7 @@
 import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
 import { isLoggedIn, isSuper, isAdmin, roleShort } from '../services/permission.js';
-import { NAV_PRESET } from '../config.js';
+import { NAV_PRESET, ROLE } from '../config.js';
 
 let lastCustomSignature = '';
 
@@ -22,10 +22,14 @@ export function renderNav() {
   const logged = isLoggedIn(session);
 
   toggle('nav-dashboard', logged);
-  toggle('nav-admin-files', logged);
+  toggle('nav-privacy', logged);
   toggle('nav-settings', logged);
+  toggle('nav-admin-files', logged);
+  /* 聊天：普通用户与超管可见，管理员不可见 */
+  toggle('nav-chat', logged && session.role !== ROLE.ADMIN);
   toggle('nav-users', isAdmin(session));
-  toggle('nav-navs', isSuper(session));
+  toggle('nav-navs', isAdmin(session));
+  toggle('nav-server', isSuper(session));
   toggle('user-area-guest', !logged);
   toggle('user-area-login', logged);
 
