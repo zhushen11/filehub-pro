@@ -90,6 +90,8 @@ var TIMING = {
   iconRefresh: 5 * 60 * 1e3,
   logPurge: 30 * 60 * 1e3,
   // 实时日志自动清理：每半小时一次
+  logPull: 2e4,
+  // 日志周期回拉兜底：每 20 秒对齐一次
   requestTimeout: 8e3
 };
 var STORAGE_KEYS = {
@@ -4157,16 +4159,11 @@ async function loadAll() {
   markSynced();
 }
 var syncing = false;
-var logPullTick = 0;
 async function sync() {
   if (syncing) return;
   syncing = true;
   try {
     await loadAll();
-    if (state.session) {
-      logPullTick++;
-      if (state.logs.length === 0 || logPullTick % 4 === 0) await pull();
-    }
     if (state.ui.view === "dashboard") await refreshOnline();
   } catch (err) {
     console.warn("[app] \u540C\u6B65\u5931\u8D25:", err.message);
@@ -4187,6 +4184,10 @@ function startTimers() {
     if (state.session) touchPresence().catch(() => {
     });
   }, TIMING.presence);
+  setInterval(() => {
+    if (state.session) pull().catch(() => {
+    });
+  }, TIMING.logPull);
   setInterval(() => {
     purgeIfAllowed();
   }, TIMING.logPurge);

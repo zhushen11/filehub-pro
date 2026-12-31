@@ -107,19 +107,12 @@ async function loadAll() {
 }
 
 let syncing = false;
-let logPullTick = 0;
 
 async function sync() {
   if (syncing) return;
   syncing = true;
   try {
     await loadAll();
-    /* 日志：登录后周期性回拉对齐，作为 realtime 推送断线/漏推的兜底；
-       本地为空时立即拉一次，之后每 4 次同步（约 60s）补拉一次，保证各端看到同一份 */
-    if (state.session) {
-      logPullTick++;
-      if (state.logs.length === 0 || logPullTick % 4 === 0) await logService.pull();
-    }
     if (state.ui.view === 'dashboard') await monitorService.refreshOnline();
   } catch (err) {
     console.warn('[app] 同步失败:', err.message);
@@ -144,6 +137,11 @@ function startTimers() {
     /* 在线状态需要登录身份，游客不上报 */
     if (state.session) monitorService.touchPresence().catch(() => {});
   }, TIMING.presence);
+
+  setInterval(() => {
+    /* 日志回拉兜底：登录态每 20 秒对齐一次，realtime 断线时补齐漏推 */
+    if (state.session) logService.pull().catch(() => {});
+  }, TIMING.logPull);
 
   setInterval(() => {
     logService.purgeIfAllowed();

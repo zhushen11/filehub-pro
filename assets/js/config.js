@@ -83,6 +83,7 @@ export const TIMING = {
   iconRotate: 60000,  // 图标轮换
   iconRefresh: 5 * 60 * 1000,
   logPurge: 30 * 60 * 1000,      // 实时日志自动清理：每半小时一次
+  logPull: 20000,      // 日志周期回拉兜底：每 20 秒对齐一次
   requestTimeout: 8000
 };
 
