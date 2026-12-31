@@ -12,7 +12,9 @@ import { state, on } from '../core/store.js';
 import { LIMITS } from '../config.js';
 import * as monitorService from '../services/monitorService.js';
 import * as fileService from '../services/fileService.js';
+import * as logService from '../services/logService.js';
 import { roleLabel } from '../services/permission.js';
+import { toast } from './toast.js';
 
 let latencyChart = null;
 let availabilityChart = null;
@@ -207,4 +209,17 @@ export function initDashboardUI() {
     renderMetrics();
     redrawCharts();
   });
+
+  const btnClear = $('#btn-clear-logs');
+  if (btnClear) {
+    btnClear.addEventListener('click', async () => {
+      if (!window.confirm('确定要删除数据库中全部运行日志吗？此操作对所有用户生效，不可恢复。')) return;
+      try {
+        await logService.clearAll();
+        toast('已清空全部运行日志', 'ok');
+      } catch (err) {
+        toast('清空失败：' + err.message, 'err');
+      }
+    });
+  }
 }

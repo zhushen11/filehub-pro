@@ -6,7 +6,7 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>FileHub Pro</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.10">
+<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.11">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
@@ -55,9 +55,9 @@
     document.head.appendChild(retry);
   })();
 </script>
-<link rel="stylesheet" href="assets/css/app.css?v=4.4.10" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/app.css?v=4.4.11" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
-<link rel="stylesheet" href="assets/css/pet.css?v=4.4.10" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/pet.css?v=4.4.11" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
 </head>
 <body>
@@ -176,7 +176,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
       <div class="glass-card p-5"><h3 class="font-semibold text-white mb-4 flex items-center gap-2"><i class="fa fa-pie-chart text-emerald-400"></i>文件类型分布</h3><div class="h-56"><canvas id="chart-type"></canvas></div></div>
       <div class="glass-card p-5 lg:col-span-2">
-        <h3 class="font-semibold text-white mb-4 flex items-center gap-2"><i class="fa fa-terminal text-slate-400"></i>实时运行日志 <span class="text-[10px] text-slate-500 font-normal ml-auto">自动滚动</span></h3>
+        <h3 class="font-semibold text-white mb-4 flex items-center gap-2"><i class="fa fa-terminal text-slate-400"></i>实时运行日志 <span class="ml-auto flex items-center gap-3"><button id="btn-clear-logs" class="hidden btn-ghost text-xs text-red-300 hover:!bg-red-500/20" title="删除数据库中全部运行日志"><i class="fa fa-eraser mr-1"></i>清空日志</button><span class="text-[10px] text-slate-500 font-normal">自动滚动</span></span></h3>
         <div id="log-list" class="h-56 overflow-y-auto font-mono text-xs space-y-1.5 pr-2"></div>
       </div>
     </div>
@@ -384,7 +384,7 @@
 </main>
 
 <footer class="max-w-7xl mx-auto px-4 pb-8 text-center text-xs text-slate-600">
-  FileHub Pro v4.4.10 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
+  FileHub Pro v4.4.11 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
 </footer>
 
 <!-- ==================== 登录/注册弹窗 ==================== -->
@@ -621,6 +621,6 @@
   })();
 </script>
 <!-- 首屏只加载一个打包产物：45 个模块合成 1 个请求，弱网/Pages 偶发 503 下也不会半路断链 -->
-<script type="module" src="assets/js/app.bundle.js?v=4.4.10"></script>
+<script type="module" src="assets/js/app.bundle.js?v=4.4.11"></script>
 </body>
 </html>

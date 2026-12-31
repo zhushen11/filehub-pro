@@ -49,6 +49,7 @@ export function renderNav() {
   toggle('nav-users', isAdmin(session));
   toggle('nav-navs', isAdmin(session));
   toggle('nav-server', isSuper(session));
+  toggle('btn-clear-logs', isAdmin(session));
   toggle('user-area-guest', !logged);
   toggle('user-area-login', logged);
 

@@ -1256,7 +1256,7 @@ async function recent(limit = 60) {
 }
 async function purge() {
   countRequest();
-  const { error } = await db.from(TABLE3).delete();
+  const { error } = await db.from(TABLE3).delete().neq("id", "00000000-0000-0000-0000-000000000000");
   if (error) throw new Error("\u65E5\u5FD7\u6E05\u7406\u5931\u8D25\uFF1A" + error.message);
 }
 function subscribe(onInsert) {
@@ -1366,6 +1366,13 @@ async function purgeIfAllowed() {
   setLogs([]);
   dedupe.clear();
   await add("\u5DF2\u81EA\u52A8\u6E05\u9664\u5B9E\u65F6\u65E5\u5FD7\u5185\u5BB9\u548C\u7F13\u5B58", "sys");
+}
+async function clearAll() {
+  if (!state.session) return;
+  await purge();
+  setLogs([]);
+  dedupe.clear();
+  await addAs(state.session.username, "\u5DF2\u624B\u52A8\u6E05\u7A7A\u5168\u90E8\u5B9E\u65F6\u65E5\u5FD7", "sys");
 }
 
 // assets/js/data/presenceRepo.js
@@ -1606,6 +1613,7 @@ function renderNav() {
   toggle("nav-users", isAdmin(session));
   toggle("nav-navs", isAdmin(session));
   toggle("nav-server", isSuper(session));
+  toggle("btn-clear-logs", isAdmin(session));
   toggle("user-area-guest", !logged);
   toggle("user-area-login", logged);
   renderTopAvatar(session);
@@ -2375,6 +2383,18 @@ function initDashboardUI() {
     renderMetrics();
     redrawCharts();
   });
+  const btnClear = $("#btn-clear-logs");
+  if (btnClear) {
+    btnClear.addEventListener("click", async () => {
+      if (!window.confirm("\u786E\u5B9A\u8981\u5220\u9664\u6570\u636E\u5E93\u4E2D\u5168\u90E8\u8FD0\u884C\u65E5\u5FD7\u5417\uFF1F\u6B64\u64CD\u4F5C\u5BF9\u6240\u6709\u7528\u6237\u751F\u6548\uFF0C\u4E0D\u53EF\u6062\u590D\u3002")) return;
+      try {
+        await clearAll();
+        toast("\u5DF2\u6E05\u7A7A\u5168\u90E8\u8FD0\u884C\u65E5\u5FD7", "ok");
+      } catch (err) {
+        toast("\u6E05\u7A7A\u5931\u8D25\uFF1A" + err.message, "err");
+      }
+    });
+  }
 }
 
 // assets/js/ui/usersUI.js

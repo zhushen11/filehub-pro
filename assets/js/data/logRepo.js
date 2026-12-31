@@ -29,10 +29,14 @@ export async function recent(limit = 60) {
   return (data || []).reverse();
 }
 
-/** 清空全部日志（谨慎：会影响所有访客的"实时运行日志"） */
+/** 清空全部日志（谨慎：会影响所有访客的"实时运行日志"）
+    PostgREST 要求 DELETE 必须带 WHERE，这里用永真条件匹配全表 */
 export async function purge() {
   countRequest();
-  const { error } = await db.from(TABLE).delete();
+  const { error } = await db
+    .from(TABLE)
+    .delete()
+    .neq('id', '00000000-0000-0000-0000-000000000000');
   if (error) throw new Error('日志清理失败：' + error.message);
 }
 

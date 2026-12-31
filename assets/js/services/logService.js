@@ -130,3 +130,14 @@ export async function purgeIfAllowed() {
   dedupe.clear();
   await add('已自动清除实时日志内容和缓存', 'sys');
 }
+
+/* ---------- 管理员手动清空全部日志（删库 + 清本地） ---------- */
+export async function clearAll() {
+  if (!state.session) return;
+  /* 先删数据库全表；RLS 仅 admin/super 放行，失败会抛错给界面提示 */
+  await logRepo.purge();
+  setLogs([]);
+  dedupe.clear();
+  /* 写一条审计日志，让其他端知道被清空过 */
+  await addAs(state.session.username, '已手动清空全部实时日志', 'sys');
+}
