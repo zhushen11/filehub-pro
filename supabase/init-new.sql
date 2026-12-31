@@ -339,9 +339,14 @@ create policy "xttop_anon_read"   on storage.objects for select to anon, authent
 create policy "xttop_auth_write"  on storage.objects for insert to authenticated with check (bucket_id = 'xttop');
 create policy "xttop_auth_update" on storage.objects for update to authenticated using (bucket_id = 'xttop');
 create policy "xttop_auth_delete" on storage.objects for delete to authenticated using (bucket_id = 'xttop' and public.is_admin());
--- 本人可删除自己上传到头像目录 toxiang/ 的对象（换头像时先删旧图）
+-- 本人可删除自己上传到头像目录 toxiang/ 的对象（换头像时先删旧图）；
+-- 头像文件名即账号 uid，按路径文件名比对，规避 owner/owner_id 列类型差异
 create policy "xttop_avatar_owner_delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'xttop' and name like 'toxiang/%' and owner_id = auth.uid());
+  using (
+    bucket_id = 'xttop'
+    and name like 'toxiang/%'
+    and replace(split_part(name, '/', 2), '.webp', '') = auth.uid()::text
+  );
 
 -- 桌宠素材桶 jbotai：登录用户可读可写，删除限管理员
 drop policy if exists "jbotai_auth_read"   on storage.objects;
