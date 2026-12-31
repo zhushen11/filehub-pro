@@ -208,6 +208,7 @@ export async function restoreSupabaseSession() {
 /* ---------- 退出 ---------- */
 export async function logout() {
   persist(null);
+  state.avatarCache = { uid: '', dataUrl: '' };
   await supabaseAuth.signOut();
   emit('auth:logout');
 }

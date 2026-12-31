@@ -9,8 +9,12 @@ import * as avatarRepo from '../data/avatarRepo.js';
 import { SUPABASE } from '../config.js';
 import { state } from '../core/store.js';
 
-/** 头像公网地址（uid 为空返回空串） */
+/** 头像公网地址（uid 为空返回空串）；刚上传的新图优先用内存缓存，避免同路径读到旧缓存 */
 export function getAvatarUrl(uid) {
+  if (!uid) return '';
+  if (state.avatarCache && state.avatarCache.uid === uid && state.avatarCache.dataUrl) {
+    return state.avatarCache.dataUrl;
+  }
   return avatarRepo.avatarUrl(uid);
 }
 
@@ -54,8 +58,7 @@ export function exportCropped(img, { view, scale, ox, oy }) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, size, size);
+  ctx.clearRect(0, 0, size, size);
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
 
   return new Promise((resolve, reject) => {
@@ -66,11 +69,12 @@ export function exportCropped(img, { view, scale, ox, oy }) {
   });
 }
 
-/** 上传已导出的头像 Blob，返回可立即预览的 dataUrl */
+/** 上传已导出的头像 Blob，写入内存缓存并返回可立即预览的 dataUrl */
 export async function uploadBlob(blob, dataUrl) {
   const session = state.session;
   if (!session?.uid) throw new Error('请先登录后再设置头像');
   await avatarRepo.uploadAvatar(session.uid, blob);
+  state.avatarCache = { uid: session.uid, dataUrl };
   return dataUrl;
 }
 
@@ -79,4 +83,5 @@ export async function removeCurrent() {
   const session = state.session;
   if (!session?.uid) throw new Error('请先登录');
   await avatarRepo.removeAvatar(session.uid);
+  state.avatarCache = { uid: '', dataUrl: '' };
 }

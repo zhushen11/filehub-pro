@@ -281,6 +281,8 @@ function sign(value) {
 var state = {
   /* 会话 */
   session: null,
+  /* 刚上传的头像缓存 {uid, dataUrl}，避免同路径 URL 被缓存读到旧图 */
+  avatarCache: { uid: "", dataUrl: "" },
   /* 数据快照 */
   users: [],
   files: [],
@@ -686,6 +688,7 @@ async function restoreSupabaseSession() {
 }
 async function logout() {
   persist(null);
+  state.avatarCache = { uid: "", dataUrl: "" };
   await signOut();
   emit("auth:logout");
 }
@@ -1446,6 +1449,10 @@ async function removeAvatar(uid) {
 
 // assets/js/services/avatarService.js
 function getAvatarUrl(uid) {
+  if (!uid) return "";
+  if (state.avatarCache && state.avatarCache.uid === uid && state.avatarCache.dataUrl) {
+    return state.avatarCache.dataUrl;
+  }
   return avatarUrl(uid);
 }
 function readImage(file) {
@@ -1476,8 +1483,7 @@ function exportCropped(img, { view, scale, ox, oy }) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, size, size);
+  ctx.clearRect(0, 0, size, size);
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -1490,12 +1496,14 @@ async function uploadBlob(blob, dataUrl) {
   const session = state.session;
   if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u8BBE\u7F6E\u5934\u50CF");
   await uploadAvatar(session.uid, blob);
+  state.avatarCache = { uid: session.uid, dataUrl };
   return dataUrl;
 }
 async function removeCurrent() {
   const session = state.session;
   if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55");
   await removeAvatar(session.uid);
+  state.avatarCache = { uid: "", dataUrl: "" };
 }
 
 // assets/js/ui/navUI.js
@@ -2551,8 +2559,8 @@ var crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxScale
 function cropClamp() {
   const w = crop.img.width * crop.scale;
   const h = crop.img.height * crop.scale;
-  crop.ox = w <= crop.view ? (crop.view - w) / 2 : Math.min(0, Math.max(crop.view - w, crop.ox));
-  crop.oy = h <= crop.view ? (crop.view - h) / 2 : Math.min(0, Math.max(crop.view - h, crop.oy));
+  crop.ox = Math.min(0, Math.max(crop.view - w, crop.ox));
+  crop.oy = Math.min(0, Math.max(crop.view - h, crop.oy));
 }
 function applyCrop() {
   const img = $("#crop-img");
@@ -2572,10 +2580,10 @@ function openCropModal(file) {
     open("avatar-crop-modal");
     const stage = $("#crop-stage");
     crop.view = stage ? stage.clientWidth || 280 : 280;
-    const contain = crop.view / Math.max(img.width, img.height);
-    crop.minScale = contain;
-    crop.maxScale = contain * 3;
-    crop.scale = contain;
+    const cover = crop.view / Math.min(img.width, img.height);
+    crop.minScale = cover;
+    crop.maxScale = cover * 2.5;
+    crop.scale = cover;
     crop.ox = (crop.view - img.width * crop.scale) / 2;
     crop.oy = (crop.view - img.height * crop.scale) / 2;
     const zoom = $("#crop-zoom");
@@ -2655,6 +2663,8 @@ async function confirmCrop() {
       img.classList.remove("hidden");
     }
     closeCropModal();
+    renderAccount();
+    renderAvatarPreview();
     toast("\u5934\u50CF\u5DF2\u66F4\u65B0", "ok");
     emit("avatar:changed", state.session);
   } catch (err) {

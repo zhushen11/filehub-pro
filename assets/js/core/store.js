@@ -22,6 +22,8 @@ function sign(value) {
 export const state = {
   /* 会话 */
   session: null,
+  /* 刚上传的头像缓存 {uid, dataUrl}，避免同路径 URL 被缓存读到旧图 */
+  avatarCache: { uid: '', dataUrl: '' },
   /* 数据快照 */
   users: [],
   files: [],

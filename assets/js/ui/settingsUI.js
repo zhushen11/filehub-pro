@@ -78,8 +78,8 @@ const crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxSca
 function cropClamp() {
   const w = crop.img.width * crop.scale;
   const h = crop.img.height * crop.scale;
-  crop.ox = w <= crop.view ? (crop.view - w) / 2 : Math.min(0, Math.max(crop.view - w, crop.ox));
-  crop.oy = h <= crop.view ? (crop.view - h) / 2 : Math.min(0, Math.max(crop.view - h, crop.oy));
+  crop.ox = Math.min(0, Math.max(crop.view - w, crop.ox));
+  crop.oy = Math.min(0, Math.max(crop.view - h, crop.oy));
 }
 
 function applyCrop() {
@@ -101,10 +101,11 @@ function openCropModal(file) {
     modal.open('avatar-crop-modal');
     const stage = $('#crop-stage');
     crop.view = stage ? stage.clientWidth || 280 : 280;
-    const contain = crop.view / Math.max(img.width, img.height);
-    crop.minScale = contain;
-    crop.maxScale = contain * 3;
-    crop.scale = contain;
+    // cover 铺满方形框（不留白边），允许在铺满基础上放大查看细节
+    const cover = crop.view / Math.min(img.width, img.height);
+    crop.minScale = cover;
+    crop.maxScale = cover * 2.5;
+    crop.scale = cover;
     crop.ox = (crop.view - img.width * crop.scale) / 2;
     crop.oy = (crop.view - img.height * crop.scale) / 2;
     const zoom = $('#crop-zoom');
@@ -177,6 +178,8 @@ async function confirmCrop() {
     const img = $('#avatar-img');
     if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
     closeCropModal();
+    renderAccount();
+    renderAvatarPreview();
     toast('头像已更新', 'ok');
     emit('avatar:changed', state.session);
   } catch (err) {
