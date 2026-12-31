@@ -13,7 +13,7 @@ import { $, $$ } from './utils.js';
 import { state, on, setView } from './core/store.js';
 import { VIEWS, TIMING, APP } from './config.js';
 
-import { restoreSession, reconcileSession, restoreSupabaseSession } from './services/authService.js';
+import { restoreSession, reconcileSession, restoreSupabaseSession, watchSession } from './services/authService.js';
 import { translate } from './services/supabaseAuth.js';
 import * as userService from './services/userService.js';
 import * as fileService from './services/fileService.js';
@@ -207,10 +207,11 @@ async function boot() {
     toast('登录失败：' + translate(decodeURIComponent(oauthError).replace(/\+/g, ' ')), 'err', 6000);
     history.replaceState(null, '', window.location.pathname);
   }
-  /* GitHub 回跳 / 验证码登录后刷新页面：没有本站会话时尝试接回 Supabase 会话 */
-  /* 不阻塞首屏：Supabase 的 /auth/v1 若超时，会话晚几秒到位也不影响页面
-     （到位后会触发 auth:login，自动跳仪表盘） */
-  if (!state.session) restoreSupabaseSession().catch(() => null);
+  /* GitHub 回跳 / 验证码登录后刷新页面：尝试接回 Supabase 会话。
+     即使本地缓存了登录态也要对齐一次：SDK 会话若已过期/被清，清掉残留，
+     避免界面显示已登录、上传等写操作却以匿名身份被 RLS 拒。 */
+  watchSession();
+  restoreSupabaseSession().catch(() => null);
   renderNav();
   settingsService.applyBackground();
   navigate('files');

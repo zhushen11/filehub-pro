@@ -426,6 +426,10 @@ async function currentSession() {
   const { data } = await db.auth.getSession();
   return data?.session || null;
 }
+function onAuthStateChange(handler) {
+  const { data } = db.auth.onAuthStateChange((event, session) => handler(event, session));
+  return () => data?.subscription?.unsubscribe?.();
+}
 async function signOut() {
   try {
     await db.auth.signOut();
@@ -681,7 +685,14 @@ async function loginWithGithub() {
 async function restoreSupabaseSession() {
   try {
     const sbSession = await currentSession();
-    if (!sbSession?.user) return null;
+    if (!sbSession?.user) {
+      if (state.session) {
+        persist(null);
+        state.avatarCache = { uid: "", dataUrl: "" };
+        emit("auth:logout");
+      }
+      return null;
+    }
     const provider = sbSession.user.app_metadata?.provider;
     const method = provider === "github" ? "github" : "email";
     return await adopt(sbSession, method);
@@ -689,6 +700,18 @@ async function restoreSupabaseSession() {
     console.warn("[auth] \u6062\u590D\u4F1A\u8BDD\u5931\u8D25:", err.message);
     return null;
   }
+}
+var watcherBound = false;
+function watchSession() {
+  if (watcherBound) return;
+  watcherBound = true;
+  onAuthStateChange((event, session) => {
+    const signedOut = event === "SIGNED_OUT" || event === "INITIAL_SESSION" && !session?.user;
+    if (!signedOut || !state.session) return;
+    persist(null);
+    state.avatarCache = { uid: "", dataUrl: "" };
+    emit("auth:logout");
+  });
 }
 async function logout() {
   persist(null);
@@ -4204,7 +4227,8 @@ async function boot() {
     toast("\u767B\u5F55\u5931\u8D25\uFF1A" + translate(decodeURIComponent(oauthError).replace(/\+/g, " ")), "err", 6e3);
     history.replaceState(null, "", window.location.pathname);
   }
-  if (!state.session) restoreSupabaseSession().catch(() => null);
+  watchSession();
+  restoreSupabaseSession().catch(() => null);
   renderNav();
   applyBackground();
   navigate("files");

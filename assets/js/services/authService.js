@@ -196,7 +196,16 @@ export async function loginWithGithub() {
 export async function restoreSupabaseSession() {
   try {
     const sbSession = await supabaseAuth.currentSession();
-    if (!sbSession?.user) return null;
+    if (!sbSession?.user) {
+      /* 本地 sessionStorage 可能残留旧登录态，但 SDK 会话已过期/被清：
+         对齐一次，清掉残留，避免界面显示已登录、写操作却以匿名身份被 RLS 拒 */
+      if (state.session) {
+        persist(null);
+        state.avatarCache = { uid: '', dataUrl: '' };
+        emit('auth:logout');
+      }
+      return null;
+    }
     const provider = sbSession.user.app_metadata?.provider;
     const method = provider === 'github' ? 'github' : 'email';
     return await adopt(sbSession, method);
@@ -204,6 +213,20 @@ export async function restoreSupabaseSession() {
     console.warn('[auth] 恢复会话失败:', err.message);
     return null;
   }
+}
+
+/* ---------- 监听 SDK 会话失效：token 被撤销/过期后自动清本地残留登录态 ---------- */
+let watcherBound = false;
+export function watchSession() {
+  if (watcherBound) return;
+  watcherBound = true;
+  supabaseAuth.onAuthStateChange((event, session) => {
+    const signedOut = event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !session?.user);
+    if (!signedOut || !state.session) return;
+    persist(null);
+    state.avatarCache = { uid: '', dataUrl: '' };
+    emit('auth:logout');
+  });
 }
 
 /* ---------- 退出 ---------- */
