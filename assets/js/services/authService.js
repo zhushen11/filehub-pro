@@ -153,9 +153,10 @@ export async function registerByPhone(phone, password, confirm) {
 }
 
 /* ---------- 邮箱验证码 ---------- */
-export async function sendEmailCode(email) {
+export async function sendEmailCode(email, requireQq = false) {
   const value = String(email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) throw new Error('请输入正确的邮箱地址');
+  if (requireQq && !/@qq\.com$/i.test(value)) throw new Error('注册请使用 QQ 邮箱（后缀 @qq.com）');
   if (value.endsWith(`@${AUTH.accountDomain}`) || value.endsWith(`@${AUTH.phoneDomain}`)) {
     throw new Error('请输入你自己的真实邮箱');
   }
@@ -169,6 +170,25 @@ export async function loginWithEmailCode(email, code) {
   if (!value) throw new Error('请输入邮箱地址');
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
   const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
+  return adopt(sbSession, 'email');
+}
+
+/** 注册：QQ 邮箱验证码首次验证即自动建号，写入昵称后自动登录 */
+export async function registerWithEmailCode(email, code, nickname) {
+  const value = String(email || '').trim();
+  const token = String(code || '').trim();
+  const nick = String(nickname || '').trim();
+  if (!is.username(nick)) throw new Error('用户名需 3-20 位，可用中文 / 拼音字母 / 数字 / 下划线');
+  if (!/@qq\.com$/i.test(value)) throw new Error('注册请使用 QQ 邮箱（后缀 @qq.com）');
+  if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
+
+  const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
+  const user = sbSession?.user;
+  if (user) {
+    /* 昵称写进元数据 + profiles 档案，避免建档时退回邮箱前缀 */
+    await supabaseAuth.updateUserMetadata({ user_name: nick }).catch(() => {});
+    await profileRepo.updateOwnDisplayName(user.id, nick);
+  }
   return adopt(sbSession, 'email');
 }
 

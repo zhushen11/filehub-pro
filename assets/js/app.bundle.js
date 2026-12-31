@@ -457,30 +457,13 @@ async function signInPassword(email, password) {
   if (error) throw fail(error, "\u5BC6\u7801\u767B\u5F55");
   return data?.session || null;
 }
-async function signUpPassword(email, password, nickname) {
-  const redirectTo = window.location.origin + window.location.pathname;
-  const { data, error } = await db.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { user_name: String(nickname || "").slice(0, 20) },
-      emailRedirectTo: redirectTo
-    }
-  });
-  if (error) throw fail(error, "\u6CE8\u518C");
-  return { session: data?.session || null, user: data?.user || null };
-}
 async function updatePassword(newPassword) {
   const { error } = await db.auth.updateUser({ password: newPassword });
   if (error) throw fail(error, "\u4FEE\u6539\u5BC6\u7801");
 }
-async function signInWithGithub() {
-  const redirectTo = window.location.origin + window.location.pathname;
-  const { error } = await db.auth.signInWithOAuth({
-    provider: "github",
-    options: { redirectTo, scopes: "read:user user:email" }
-  });
-  if (error) throw fail(error, "GitHub \u767B\u5F55");
+async function updateUserMetadata(data) {
+  const { error } = await db.auth.updateUser({ data });
+  if (error) throw fail(error, "\u66F4\u65B0\u8D44\u6599");
 }
 
 // assets/js/data/profileRepo.js
@@ -554,6 +537,11 @@ async function updateRole(uid, role) {
   }
   return true;
 }
+async function updateOwnDisplayName(uid, displayName2) {
+  if (!uid) return;
+  const { error } = await db.from(T.profiles).update({ display_name: displayName2 }).eq("id", uid);
+  if (error) console.warn("[profileRepo] \u6635\u79F0\u5199\u5165\u5931\u8D25:", error.message);
+}
 async function createAdmin(name, password) {
   const email = toAccountEmail(name);
   return rpc("fh_admin_create_user", { p_name: name, p_password: password, p_email: email }, "\u65B0\u589E\u7BA1\u7406\u5458");
@@ -585,9 +573,6 @@ function restoreSession() {
 }
 function currentSession2() {
   return state.session;
-}
-function assertPhone(phone) {
-  if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684 11 \u4F4D\u624B\u673A\u53F7");
 }
 function displayNameOf(user) {
   const meta = user?.user_metadata || {};
@@ -629,46 +614,10 @@ async function loginByAccount(account, password, method) {
 async function login(username, password) {
   return loginByAccount(username, password, "password");
 }
-async function loginByPhone(phone, password) {
-  const account = normalizePhoneAccount(phone);
-  assertPhone(account);
-  return loginByAccount(account, password, "phone");
-}
-async function signUpAccount(account, password, confirm2, method) {
-  const email = toAccountEmail(account);
-  if (!email) throw new Error("\u8BF7\u8F93\u5165\u8D26\u53F7");
-  if (!is.password(password)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
-  if (password !== confirm2) throw new Error("\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
-  const { error } = await db.rpc("fh_register", {
-    p_name: account,
-    p_password: password,
-    p_email: email
-  });
-  if (!error) {
-    return adopt(await signInPassword(email, password), method);
-  }
-  const msg = String(error.message || "");
-  if (/该账号已存在|already registered|duplicate/i.test(msg)) {
-    throw new Error("\u8FD9\u4E2A\u8D26\u53F7\u5DF2\u7ECF\u88AB\u6CE8\u518C\u4E86\uFF0C\u6362\u4E00\u4E2A\u540D\u5B57\u5427");
-  }
-  if (/至少|不能为空/.test(msg)) throw new Error(msg);
-  if (!/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) {
-    throw new Error("\u6CE8\u518C\u5931\u8D25\uFF1A" + msg);
-  }
-  const result = await signUpPassword(email, password, account);
-  if (!result?.session) {
-    throw new Error("\u6CE8\u518C\u5DF2\u63D0\u4EA4\uFF0C\u4F46\u9700\u8981\u90AE\u7BB1\u786E\u8BA4\u624D\u80FD\u767B\u5F55\u3002\u8BF7\u5728 Supabase \u540E\u53F0\u5173\u95ED Confirm email\uFF0C\u6216\u6539\u7528\u300C\u90AE\u7BB1\u9A8C\u8BC1\u7801\u300D\u767B\u5F55");
-  }
-  return adopt(result.session, method);
-}
-async function register(username, password, confirm2) {
-  const name = String(username || "").trim();
-  if (!is.username(name)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
-  return signUpAccount(name, password, confirm2, "password");
-}
-async function sendEmailCode(email) {
+async function sendEmailCode(email, requireQq = false) {
   const value = String(email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) throw new Error("\u8BF7\u8F93\u5165\u6B63\u786E\u7684\u90AE\u7BB1\u5730\u5740");
+  if (requireQq && !/@qq\.com$/i.test(value)) throw new Error("\u6CE8\u518C\u8BF7\u4F7F\u7528 QQ \u90AE\u7BB1\uFF08\u540E\u7F00 @qq.com\uFF09");
   if (value.endsWith(`@${AUTH.accountDomain}`) || value.endsWith(`@${AUTH.phoneDomain}`)) {
     throw new Error("\u8BF7\u8F93\u5165\u4F60\u81EA\u5DF1\u7684\u771F\u5B9E\u90AE\u7BB1");
   }
@@ -683,8 +632,21 @@ async function loginWithEmailCode(email, code) {
   const sbSession = await verifyEmailOtp(value, token);
   return adopt(sbSession, "email");
 }
-async function loginWithGithub() {
-  await signInWithGithub();
+async function registerWithEmailCode(email, code, nickname) {
+  const value = String(email || "").trim();
+  const token = String(code || "").trim();
+  const nick = String(nickname || "").trim();
+  if (!is.username(nick)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
+  if (!/@qq\.com$/i.test(value)) throw new Error("\u6CE8\u518C\u8BF7\u4F7F\u7528 QQ \u90AE\u7BB1\uFF08\u540E\u7F00 @qq.com\uFF09");
+  if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`\u8BF7\u8F93\u5165 ${AUTH.otpLength} \u4F4D\u6570\u5B57\u9A8C\u8BC1\u7801`);
+  const sbSession = await verifyEmailOtp(value, token);
+  const user = sbSession?.user;
+  if (user) {
+    await updateUserMetadata({ user_name: nick }).catch(() => {
+    });
+    await updateOwnDisplayName(user.id, nick);
+  }
+  return adopt(sbSession, "email");
 }
 async function restoreSupabaseSession() {
   try {
@@ -1712,7 +1674,7 @@ function toast(message, type = "info", duration = 2600) {
 
 // assets/js/ui/authUI.js
 var activeMethod = "password";
-var cooldowns = { phone: 0, email: 0 };
+var cooldowns = { email: 0 };
 var cooldownTimers = {};
 function setTab(tab) {
   const loginTab = tab === "login";
@@ -1723,15 +1685,14 @@ function setTab(tab) {
   $("#tab-reg").className = base + (!loginTab ? "bg-indigo-500 text-white" : "text-slate-400 hover:bg-white/5");
 }
 function setMethod(method) {
-  activeMethod = AUTH[method] === false ? "password" : method;
+  activeMethod = method === "email" ? "email" : "password";
   $$(".auth-method").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.method === activeMethod);
-    btn.classList.toggle("hidden", AUTH[btn.dataset.method] === false);
   });
-  ["password", "phone", "email", "github"].forEach((name) => {
+  ["password", "email"].forEach((name) => {
     $(`#pane-${name}`)?.classList.toggle("hidden", name !== activeMethod);
   });
-  ["login-err", "phone-err", "email-err", "github-err"].forEach(hideError);
+  ["login-err", "email-err"].forEach(hideError);
 }
 function openAuth(tab) {
   open("auth-modal");
@@ -1778,29 +1739,7 @@ async function submitLogin() {
     button.disabled = false;
   }
 }
-async function loginByPhone2() {
-  hideError("phone-err");
-  const button = $("#btn-phone-login");
-  button.disabled = true;
-  try {
-    const session = await loginByPhone($("#phone-input").value, $("#phone-pass").value);
-    $("#phone-pass").value = "";
-    close("auth-modal");
-    toast(`\u767B\u5F55\u6210\u529F\uFF0C${escapeHtml(session.username)}`, "ok");
-  } catch (err) {
-    showError("phone-err", err.message);
-  } finally {
-    button.disabled = false;
-  }
-}
-function gotoPhoneRegister() {
-  const phone = normalizePhoneAccount($("#phone-input").value);
-  setTab("reg");
-  if (phone) $("#reg-user").value = phone;
-  $("#reg-pass").focus();
-  toast("\u8BBE\u7F6E\u5BC6\u7801\u5373\u53EF\u7528\u624B\u673A\u53F7\u6CE8\u518C", "info");
-}
-async function sendEmailCode2() {
+async function sendLoginEmailCode() {
   hideError("email-err");
   const button = $("#btn-email-send");
   const email = $("#email-input").value.trim();
@@ -1830,30 +1769,31 @@ async function loginByEmail() {
     button.disabled = false;
   }
 }
-async function loginByGithub() {
-  hideError("github-err");
-  const button = $("#btn-github");
+async function sendRegEmailCode() {
+  hideError("reg-err");
+  const button = $("#btn-reg-email-send");
+  const email = $("#reg-email").value.trim();
+  if (!email) return showError("reg-err", "\u8BF7\u5148\u586B\u5199 QQ \u90AE\u7BB1");
   button.disabled = true;
-  button.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i>\u6B63\u5728\u8DF3\u8F6C GitHub\u2026';
   try {
-    await loginWithGithub();
+    await sendEmailCode(email, true);
+    startCooldown("email", button);
+    toast("\u9A8C\u8BC1\u7801\u5DF2\u53D1\u5230 QQ \u90AE\u7BB1\uFF0C\u7559\u610F\u5783\u573E\u90AE\u4EF6", "ok");
   } catch (err) {
     button.disabled = false;
-    button.innerHTML = '<i class="fa fa-github mr-2"></i>\u4F7F\u7528 GitHub \u767B\u5F55';
-    showError("github-err", err.message);
+    showError("reg-err", err.message);
   }
 }
 async function submitRegister() {
   hideError("reg-err");
-  const username = $("#reg-user").value.trim();
-  const password = $("#reg-pass").value;
-  const confirm2 = $("#reg-pass2").value;
+  const nickname = $("#reg-user").value.trim();
+  const email = $("#reg-email").value.trim();
+  const code = $("#reg-code").value;
   const button = $("#btn-reg");
   button.disabled = true;
   try {
-    const session = await register(username, password, confirm2);
-    $("#reg-pass").value = "";
-    $("#reg-pass2").value = "";
+    const session = await registerWithEmailCode(email, code, nickname);
+    $("#reg-code").value = "";
     close("auth-modal");
     toast(`\u6CE8\u518C\u6210\u529F\uFF0C\u5DF2\u81EA\u52A8\u767B\u5F55\uFF1A${session.username}`, "ok");
   } catch (err) {
@@ -1888,25 +1828,16 @@ function initAuthUI() {
   $$(".auth-method").forEach((btn) => btn.addEventListener("click", () => setMethod(btn.dataset.method)));
   $("#btn-login").addEventListener("click", submitLogin);
   $("#btn-reg").addEventListener("click", submitRegister);
-  $("#btn-phone-login").addEventListener("click", loginByPhone2);
-  $("#btn-phone-reg").addEventListener("click", gotoPhoneRegister);
-  $("#btn-email-send").addEventListener("click", sendEmailCode2);
+  $("#btn-email-send").addEventListener("click", sendLoginEmailCode);
   $("#btn-email-login").addEventListener("click", loginByEmail);
-  $("#btn-github").addEventListener("click", loginByGithub);
+  $("#btn-reg-email-send").addEventListener("click", sendRegEmailCode);
   $("#login-pass").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitLogin();
-  });
-  $("#phone-input").addEventListener("input", (e) => {
-    const cleaned = e.target.value.replace(/[^\d+]/g, "").slice(0, 14);
-    if (cleaned !== e.target.value) e.target.value = cleaned;
-  });
-  $("#phone-pass").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") loginByPhone2();
   });
   $("#email-code").addEventListener("keydown", (e) => {
     if (e.key === "Enter") loginByEmail();
   });
-  $("#reg-pass2").addEventListener("keydown", (e) => {
+  $("#reg-code").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitRegister();
   });
   $("#btn-logout").addEventListener("click", () => logout());

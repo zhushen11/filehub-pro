@@ -6,7 +6,7 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>FileHub Pro</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.13">
+<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.14">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
@@ -55,9 +55,9 @@
     document.head.appendChild(retry);
   })();
 </script>
-<link rel="stylesheet" href="assets/css/app.css?v=4.4.13" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/app.css?v=4.4.14" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
-<link rel="stylesheet" href="assets/css/pet.css?v=4.4.13" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/pet.css?v=4.4.14" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
 </head>
 <body>
@@ -384,7 +384,7 @@
 </main>
 
 <footer class="max-w-7xl mx-auto px-4 pb-8 text-center text-xs text-slate-600">
-  FileHub Pro v4.4.13 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
+  FileHub Pro v4.4.14 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
 </footer>
 
 <!-- ==================== 登录/注册弹窗 ==================== -->
@@ -397,11 +397,9 @@
 
     <div id="form-login">
       <!-- 登录方式 -->
-      <div class="grid grid-cols-4 gap-2 mb-5">
+      <div class="grid grid-cols-2 gap-2 mb-5">
         <button class="auth-method" data-method="password" type="button"><i class="fa fa-key"></i><span>账号密码</span></button>
-        <button class="auth-method" data-method="phone" type="button"><i class="fa fa-mobile"></i><span>手机号</span></button>
         <button class="auth-method" data-method="email" type="button"><i class="fa fa-envelope"></i><span>邮箱</span></button>
-        <button class="auth-method" data-method="github" type="button"><i class="fa fa-github"></i><span>GitHub</span></button>
       </div>
 
       <!-- 账号密码 -->
@@ -411,25 +409,6 @@
           <div><label class="text-sm text-slate-400">密码</label><input id="login-pass" type="password" class="input-dark mt-1.5" placeholder="请输入密码"></div>
           <div id="login-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
           <button id="btn-login" class="btn-primary w-full !py-3 text-base tracking-widest">登 录</button>
-        </div>
-      </div>
-
-      <!-- 手机号 + 密码 -->
-      <div id="pane-phone" class="auth-pane hidden">
-        <div class="space-y-4">
-          <div>
-            <label class="text-sm text-slate-400">手机号</label>
-            <input id="phone-input" type="tel" inputmode="numeric" maxlength="20" class="input-dark mt-1.5" placeholder="11 位手机号，作为登录账号">
-          </div>
-          <div>
-            <label class="text-sm text-slate-400">密码</label>
-            <input id="phone-pass" type="password" class="input-dark mt-1.5" placeholder="请输入密码">
-          </div>
-          <div id="phone-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
-          <button id="btn-phone-login" class="btn-primary w-full !py-3 text-base tracking-widest">登 录</button>
-          <div class="text-center text-xs text-slate-500">
-            首次使用？<button id="btn-phone-reg" class="text-indigo-400 hover:text-indigo-300 underline" type="button">用手机号注册</button>
-          </div>
         </div>
       </div>
 
@@ -449,25 +428,19 @@
           <div class="text-center text-xs text-slate-500">验证码会发到邮箱，QQ 邮箱注意查收「垃圾邮件」</div>
         </div>
       </div>
-
-      <!-- GitHub -->
-      <div id="pane-github" class="auth-pane hidden">
-        <div class="space-y-4">
-          <p class="text-sm text-slate-400 leading-relaxed">点击下方按钮跳转到 GitHub 授权，同意后自动回到本站并登录，不需要记密码。</p>
-          <button id="btn-github" class="btn-primary w-full !py-3 text-base tracking-wider"><i class="fa fa-github mr-2"></i>使用 GitHub 登录</button>
-          <div id="github-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
-        </div>
-      </div>
     </div>
 
     <div id="form-reg" class="hidden">
       <div class="space-y-4">
-        <div><label class="text-sm text-slate-400">用户名 / 手机号（3-20 位，中文、拼音或数字）</label><input id="reg-user" class="input-dark mt-1.5" placeholder="设置用户名"></div>
-        <div><label class="text-sm text-slate-400">密码（6 位以上，数字和字母）</label><input id="reg-pass" type="password" class="input-dark mt-1.5" placeholder="设置密码"></div>
-        <div><label class="text-sm text-slate-400">确认密码</label><input id="reg-pass2" type="password" class="input-dark mt-1.5" placeholder="再次输入密码"></div>
+        <div><label class="text-sm text-slate-400">用户名（昵称，3-20 位中文 / 拼音 / 数字）</label><input id="reg-user" class="input-dark mt-1.5" placeholder="设置用户名"></div>
+        <div><label class="text-sm text-slate-400">QQ 邮箱（用于接收验证码、后续找回账号密码）</label><input id="reg-email" type="email" class="input-dark mt-1.5" placeholder="example@qq.com"></div>
+        <div class="flex gap-2 items-end">
+          <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="reg-code" inputmode="numeric" maxlength="6" class="input-dark mt-1.5" placeholder="6 位验证码"></div>
+          <button id="btn-reg-email-send" class="btn-ghost !py-3 px-4 whitespace-nowrap" type="button">获取验证码</button>
+        </div>
         <div id="reg-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
         <button id="btn-reg" class="btn-primary w-full !py-3 text-base tracking-widest">注 册</button>
-        <div class="text-center text-xs text-slate-500">注册即成为普通用户 · 可上传和管理自己的文件<br>账号支持中文 / 拼音 / 数字，填 11 位手机号即用手机号当账号</div>
+        <div class="text-center text-xs text-slate-500">注册即绑定 QQ 邮箱，后续可用邮箱验证码登录和找回账号密码</div>
       </div>
     </div>
   </div>
@@ -621,6 +594,6 @@
   })();
 </script>
 <!-- 首屏只加载一个打包产物：45 个模块合成 1 个请求，弱网/Pages 偶发 503 下也不会半路断链 -->
-<script type="module" src="assets/js/app.bundle.js?v=4.4.13"></script>
+<script type="module" src="assets/js/app.bundle.js?v=4.4.14"></script>
 </body>
 </html>

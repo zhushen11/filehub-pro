@@ -129,6 +129,12 @@ export async function updatePassword(newPassword) {
   if (error) throw fail(error, '修改密码');
 }
 
+/** 更新用户元数据（昵称等，不改动密码） */
+export async function updateUserMetadata(data) {
+  const { error } = await db.auth.updateUser({ data });
+  if (error) throw fail(error, '更新资料');
+}
+
 /* ---------- GitHub OAuth ---------- */
 export async function signInWithGithub() {
   const redirectTo = window.location.origin + window.location.pathname;

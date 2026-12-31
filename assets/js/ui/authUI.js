@@ -1,10 +1,7 @@
 /* ============================================================
-   ui/authUI.js · 登录（四种方式）/ 注册 / 修改密码
+   ui/authUI.js · 登录（账号密码 / 邮箱验证码）/ 邮箱验证码注册
    ------------------------------------------------------------
-   四种方式共用同一套会话，只是入口不同：
-   - 账号密码：本站 users 表（兼容旧数据，立即可用）
-   - 手机号 / 邮箱：Supabase Auth 验证码
-   - GitHub：Supabase Auth OAuth，跳转回来后由 app 启动流程收尾
+   登录保留账号密码（老账号）和邮箱验证码；注册强制 QQ 邮箱验证码。
    这里只管表单交互与提示，"登录后跳哪"由 app.js 订阅 auth:* 处理。
    ============================================================ */
 
@@ -15,7 +12,7 @@ import * as authService from '../services/authService.js';
 import { AUTH } from '../config.js';
 
 let activeMethod = 'password';
-const cooldowns = { phone: 0, email: 0 };
+const cooldowns = { email: 0 };
 const cooldownTimers = {};
 
 /* ---------------- 顶部分页：登录 / 注册 ---------------- */
@@ -29,18 +26,17 @@ function setTab(tab) {
   $('#tab-reg').className = base + (!loginTab ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:bg-white/5');
 }
 
-/* ---------------- 登录方式切换 ---------------- */
+/* ---------------- 登录方式切换（账号密码 / 邮箱） ---------------- */
 function setMethod(method) {
-  activeMethod = AUTH[method] === false ? 'password' : method;
+  activeMethod = method === 'email' ? 'email' : 'password';
 
   $$('.auth-method').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.method === activeMethod);
-    btn.classList.toggle('hidden', AUTH[btn.dataset.method] === false);
   });
-  ['password', 'phone', 'email', 'github'].forEach((name) => {
+  ['password', 'email'].forEach((name) => {
     $(`#pane-${name}`)?.classList.toggle('hidden', name !== activeMethod);
   });
-  ['login-err', 'phone-err', 'email-err', 'github-err'].forEach(hideError);
+  ['login-err', 'email-err'].forEach(hideError);
 }
 
 function openAuth(tab) {
@@ -70,7 +66,7 @@ function startCooldown(kind, button) {
   cooldownTimers[kind] = setInterval(tick, 500);
 }
 
-/* ---------------- 账号密码 ---------------- */
+/* ---------------- 账号密码登录 ---------------- */
 async function submitLogin() {
   const username = $('#login-user').value.trim();
   const password = $('#login-pass').value;
@@ -95,34 +91,8 @@ async function submitLogin() {
   }
 }
 
-/* ---------------- 手机号 + 密码 ---------------- */
-async function loginByPhone() {
-  hideError('phone-err');
-  const button = $('#btn-phone-login');
-  button.disabled = true;
-  try {
-    const session = await authService.loginByPhone($('#phone-input').value, $('#phone-pass').value);
-    $('#phone-pass').value = '';
-    close('auth-modal');
-    toast(`登录成功，${escapeHtml(session.username)}`, 'ok');
-  } catch (err) {
-    showError('phone-err', err.message);
-  } finally {
-    button.disabled = false;
-  }
-}
-
-/* 手机号注册：切到注册页并把手机号填进账号框 */
-function gotoPhoneRegister() {
-  const phone = authService.normalizePhoneAccount($('#phone-input').value);
-  setTab('reg');
-  if (phone) $('#reg-user').value = phone;
-  $('#reg-pass').focus();
-  toast('设置密码即可用手机号注册', 'info');
-}
-
-/* ---------------- 邮箱验证码 ---------------- */
-async function sendEmailCode() {
+/* ---------------- 邮箱验证码：登录发码 ---------------- */
+async function sendLoginEmailCode() {
   hideError('email-err');
   const button = $('#btn-email-send');
   const email = $('#email-input').value.trim();
@@ -155,34 +125,36 @@ async function loginByEmail() {
   }
 }
 
-/* ---------------- GitHub ---------------- */
-async function loginByGithub() {
-  hideError('github-err');
-  const button = $('#btn-github');
+/* ---------------- 注册：QQ 邮箱验证码发码 ---------------- */
+async function sendRegEmailCode() {
+  hideError('reg-err');
+  const button = $('#btn-reg-email-send');
+  const email = $('#reg-email').value.trim();
+  if (!email) return showError('reg-err', '请先填写 QQ 邮箱');
+
   button.disabled = true;
-  button.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i>正在跳转 GitHub…';
   try {
-    await authService.loginWithGithub();
+    await authService.sendEmailCode(email, true);
+    startCooldown('email', button);
+    toast('验证码已发到 QQ 邮箱，留意垃圾邮件', 'ok');
   } catch (err) {
     button.disabled = false;
-    button.innerHTML = '<i class="fa fa-github mr-2"></i>使用 GitHub 登录';
-    showError('github-err', err.message);
+    showError('reg-err', err.message);
   }
 }
 
-/* ---------------- 注册（账号密码） ---------------- */
+/* ---------------- 注册：邮箱验证码 + 昵称 ---------------- */
 async function submitRegister() {
   hideError('reg-err');
-  const username = $('#reg-user').value.trim();
-  const password = $('#reg-pass').value;
-  const confirm = $('#reg-pass2').value;
+  const nickname = $('#reg-user').value.trim();
+  const email = $('#reg-email').value.trim();
+  const code = $('#reg-code').value;
   const button = $('#btn-reg');
 
   button.disabled = true;
   try {
-    const session = await authService.register(username, password, confirm);
-    $('#reg-pass').value = '';
-    $('#reg-pass2').value = '';
+    const session = await authService.registerWithEmailCode(email, code, nickname);
+    $('#reg-code').value = '';
     close('auth-modal');
     toast(`注册成功，已自动登录：${session.username}`, 'ok');
   } catch (err) {
@@ -224,28 +196,17 @@ export function initAuthUI() {
   $('#btn-login').addEventListener('click', submitLogin);
   $('#btn-reg').addEventListener('click', submitRegister);
 
-  $('#btn-phone-login').addEventListener('click', loginByPhone);
-  $('#btn-phone-reg').addEventListener('click', gotoPhoneRegister);
-  $('#btn-email-send').addEventListener('click', sendEmailCode);
+  $('#btn-email-send').addEventListener('click', sendLoginEmailCode);
   $('#btn-email-login').addEventListener('click', loginByEmail);
-  $('#btn-github').addEventListener('click', loginByGithub);
+  $('#btn-reg-email-send').addEventListener('click', sendRegEmailCode);
 
   $('#login-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitLogin();
   });
-  /* 手机号输入：只留数字和 +，避免带空格粘贴时被长度截断 */
-  $('#phone-input').addEventListener('input', (e) => {
-    const cleaned = e.target.value.replace(/[^\d+]/g, '').slice(0, 14);
-    if (cleaned !== e.target.value) e.target.value = cleaned;
-  });
-
-  $('#phone-pass').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') loginByPhone();
-  });
   $('#email-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') loginByEmail();
   });
-  $('#reg-pass2').addEventListener('keydown', (e) => {
+  $('#reg-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitRegister();
   });
 

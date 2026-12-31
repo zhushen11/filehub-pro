@@ -95,6 +95,13 @@ export async function updateRole(uid, role) {
   return true;
 }
 
+/** 本人：更新自己的昵称（角色保持不变，RLS 校验 my_role） */
+export async function updateOwnDisplayName(uid, displayName) {
+  if (!uid) return;
+  const { error } = await db.from(T.profiles).update({ display_name: displayName }).eq('id', uid);
+  if (error) console.warn('[profileRepo] 昵称写入失败:', error.message);
+}
+
 /** 超管：新建管理员账号（security definer 函数代建 auth 用户） */
 export async function createAdmin(name, password) {
   /* 前端先把用户名算成内部邮箱再传过去：中文名在 SQL 里没有相同的哈希算法 */
