@@ -109,17 +109,17 @@ var PET = {
   // 面板打开时的刷新节奏
   // 单张透明立绘（新角色）；呼吸/浮动/弹跳等动态由 CSS 近似实现，无逐帧动作素材
   anim: {
-    idle: "assets/img/pet/char.png",
+    idle: "assets/img/pet/char.png?v=4.3.6",
     // 待机主立绘
-    drag: "assets/img/pet/char.png",
+    drag: "assets/img/pet/char.png?v=4.3.6",
     // 被抓起（同立绘，CSS 倾斜）
-    sleep: "assets/img/pet/char.png",
+    sleep: "assets/img/pet/char.png?v=4.3.6",
     // 睡觉（同立绘，CSS 压暗）
     clicks: [],
     // 无点击差分帧，回应走 CSS 弹跳
     clickHoldMs: 900,
     // 点击回应停留时长
-    fallback: "assets/img/pet/char.png"
+    fallback: "assets/img/pet/char.png?v=4.3.6"
     // 素材加载失败时的静态立绘
   }
 };
