@@ -156,7 +156,7 @@ export const SETTINGS_KEYS = {
 };
 
 /* ---------- 视图 ---------- */
-export const VIEWS = ['files', 'dashboard', 'chat', 'privacy', 'settings', 'admin', 'users', 'navs', 'server'];
+export const VIEWS = ['files', 'dashboard', 'chat', 'settings', 'admin', 'users', 'navs', 'server'];
 
 /* ---------- 背景预设 ---------- */
 export const PRESET_BGS = [

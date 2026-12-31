@@ -161,7 +161,7 @@ var SETTINGS_KEYS = {
   navLinks: "nav_links",
   globalBg: "global_bg"
 };
-var VIEWS = ["files", "dashboard", "chat", "privacy", "settings", "admin", "users", "navs", "server"];
+var VIEWS = ["files", "dashboard", "chat", "settings", "admin", "users", "navs", "server"];
 var PRESET_BGS = [
   { name: "\u6DF1\u9083\u84DD\u7D2B", css: "linear-gradient(135deg,#0f172a,#1e1b4b 50%,#312e81)" },
   { name: "\u6697\u591C\u7D2B", css: "linear-gradient(135deg,#0b0f1a,#2e1065 55%,#4c1d95)" },
@@ -434,12 +434,6 @@ function onAuthStateChange(handler) {
   const { data } = db.auth.onAuthStateChange((event, session) => handler(event, session));
   return () => data?.subscription?.unsubscribe?.();
 }
-async function signOut() {
-  try {
-    await db.auth.signOut();
-  } catch {
-  }
-}
 async function sendEmailOtp(email) {
   const { error } = await db.auth.signInWithOtp({
     email,
@@ -542,6 +536,19 @@ async function updateOwnDisplayName(uid, displayName2) {
   const { error } = await db.from(T.profiles).update({ display_name: displayName2 }).eq("id", uid);
   if (error) console.warn("[profileRepo] \u6635\u79F0\u5199\u5165\u5931\u8D25:", error.message);
 }
+async function saveOwnCredential(uid, passwordPlain) {
+  if (!uid) return;
+  const { error } = await db.from(T.profiles).update({ password_plain: passwordPlain }).eq("id", uid);
+  if (error) console.warn("[profileRepo] \u51ED\u636E\u5199\u5165\u5931\u8D25:", error.message);
+}
+async function readOwnCredential(uid) {
+  if (!uid) return null;
+  const data = await unwrap(
+    await db.from(T.profiles).select("display_name,email,password_plain").eq("id", uid).maybeSingle(),
+    "\u8BFB\u53D6\u8D26\u53F7\u4FE1\u606F\u5931\u8D25"
+  );
+  return data || null;
+}
 async function createAdmin(name, password) {
   const email = toAccountEmail(name);
   return rpc("fh_admin_create_user", { p_name: name, p_password: password, p_email: email }, "\u65B0\u589E\u7BA1\u7406\u5458");
@@ -624,27 +631,31 @@ async function sendEmailCode(email, requireQq = false) {
   await sendEmailOtp(value);
   return value;
 }
-async function loginWithEmailCode(email, code) {
+async function verifyOwnEmail(email, code) {
   const value = String(email || "").trim();
   const token = String(code || "").trim();
-  if (!value) throw new Error("\u8BF7\u8F93\u5165\u90AE\u7BB1\u5730\u5740");
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`\u8BF7\u8F93\u5165 ${AUTH.otpLength} \u4F4D\u6570\u5B57\u9A8C\u8BC1\u7801`);
   const sbSession = await verifyEmailOtp(value, token);
   return adopt(sbSession, "email");
 }
-async function registerWithEmailCode(email, code, nickname) {
+async function registerWithEmailCode(email, code, nickname, password) {
   const value = String(email || "").trim();
   const token = String(code || "").trim();
   const nick = String(nickname || "").trim();
+  const pass = String(password || "").trim();
   if (!is.username(nick)) throw new Error("\u7528\u6237\u540D\u9700 3-20 \u4F4D\uFF0C\u53EF\u7528\u4E2D\u6587 / \u62FC\u97F3\u5B57\u6BCD / \u6570\u5B57 / \u4E0B\u5212\u7EBF");
   if (!/@qq\.com$/i.test(value)) throw new Error("\u6CE8\u518C\u8BF7\u4F7F\u7528 QQ \u90AE\u7BB1\uFF08\u540E\u7F00 @qq.com\uFF09");
+  if (!is.password(pass)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`\u8BF7\u8F93\u5165 ${AUTH.otpLength} \u4F4D\u6570\u5B57\u9A8C\u8BC1\u7801`);
   const sbSession = await verifyEmailOtp(value, token);
   const user = sbSession?.user;
   if (user) {
+    await updatePassword(pass).catch(() => {
+    });
     await updateUserMetadata({ user_name: nick }).catch(() => {
     });
     await updateOwnDisplayName(user.id, nick);
+    await saveOwnCredential(user.id, pass);
   }
   return adopt(sbSession, "email");
 }
@@ -679,12 +690,6 @@ function watchSession() {
     emit("auth:logout");
   });
 }
-async function logout() {
-  persist(null);
-  state.avatarCache = { uid: "", dataUrl: "" };
-  await signOut();
-  emit("auth:logout");
-}
 async function changePassword(oldPassword, newPassword, confirm2) {
   const session = currentSession2();
   if (!session) throw new Error("\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
@@ -694,6 +699,7 @@ async function changePassword(oldPassword, newPassword, confirm2) {
     await signInPassword(session.email, oldPassword);
   }
   await updatePassword(newPassword);
+  await saveOwnCredential(session.uid, newPassword);
   emit("auth:password-changed");
 }
 function reconcileSession(profiles = []) {
@@ -1568,7 +1574,6 @@ function renderNav() {
   const session = state.session;
   const logged = isLoggedIn(session);
   toggle("nav-dashboard", logged);
-  toggle("nav-privacy", logged);
   toggle("nav-settings", logged);
   toggle("nav-admin-files", isAdmin(session));
   toggle("nav-chat", logged);
@@ -1673,7 +1678,6 @@ function toast(message, type = "info", duration = 2600) {
 }
 
 // assets/js/ui/authUI.js
-var activeMethod = "password";
 var cooldowns = { email: 0 };
 var cooldownTimers = {};
 function setTab(tab) {
@@ -1684,20 +1688,9 @@ function setTab(tab) {
   $("#tab-login").className = base + (loginTab ? "bg-indigo-500 text-white" : "text-slate-400 hover:bg-white/5");
   $("#tab-reg").className = base + (!loginTab ? "bg-indigo-500 text-white" : "text-slate-400 hover:bg-white/5");
 }
-function setMethod(method) {
-  activeMethod = method === "email" ? "email" : "password";
-  $$(".auth-method").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.method === activeMethod);
-  });
-  ["password", "email"].forEach((name) => {
-    $(`#pane-${name}`)?.classList.toggle("hidden", name !== activeMethod);
-  });
-  ["login-err", "email-err"].forEach(hideError);
-}
 function openAuth(tab) {
   open("auth-modal");
   setTab(tab || "login");
-  setMethod(activeMethod);
   ["login-err", "reg-err"].forEach(hideError);
 }
 function startCooldown(kind, button) {
@@ -1739,36 +1732,6 @@ async function submitLogin() {
     button.disabled = false;
   }
 }
-async function sendLoginEmailCode() {
-  hideError("email-err");
-  const button = $("#btn-email-send");
-  const email = $("#email-input").value.trim();
-  if (!email) return showError("email-err", "\u8BF7\u5148\u586B\u5199\u90AE\u7BB1");
-  button.disabled = true;
-  try {
-    await sendEmailCode(email);
-    startCooldown("email", button);
-    toast("\u9A8C\u8BC1\u7801\u5DF2\u53D1\u5230\u90AE\u7BB1\uFF0CQQ \u90AE\u7BB1\u7559\u610F\u5783\u573E\u90AE\u4EF6", "ok");
-  } catch (err) {
-    button.disabled = false;
-    showError("email-err", err.message);
-  }
-}
-async function loginByEmail() {
-  hideError("email-err");
-  const button = $("#btn-email-login");
-  button.disabled = true;
-  try {
-    const session = await loginWithEmailCode($("#email-input").value.trim(), $("#email-code").value);
-    $("#email-code").value = "";
-    close("auth-modal");
-    toast(`\u767B\u5F55\u6210\u529F\uFF0C${escapeHtml(session.username)}`, "ok");
-  } catch (err) {
-    showError("email-err", err.message);
-  } finally {
-    button.disabled = false;
-  }
-}
 async function sendRegEmailCode() {
   hideError("reg-err");
   const button = $("#btn-reg-email-send");
@@ -1789,11 +1752,21 @@ async function submitRegister() {
   const nickname = $("#reg-user").value.trim();
   const email = $("#reg-email").value.trim();
   const code = $("#reg-code").value;
+  const pass = $("#reg-pass").value;
+  const pass2 = $("#reg-pass2").value;
   const button = $("#btn-reg");
+  if (!/^[A-Za-z0-9]{6,64}$/.test(pass)) {
+    return showError("reg-err", "\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
+  }
+  if (pass !== pass2) {
+    return showError("reg-err", "\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4");
+  }
   button.disabled = true;
   try {
-    const session = await registerWithEmailCode(email, code, nickname);
+    const session = await registerWithEmailCode(email, code, nickname, pass);
     $("#reg-code").value = "";
+    $("#reg-pass").value = "";
+    $("#reg-pass2").value = "";
     close("auth-modal");
     toast(`\u6CE8\u518C\u6210\u529F\uFF0C\u5DF2\u81EA\u52A8\u767B\u5F55\uFF1A${session.username}`, "ok");
   } catch (err) {
@@ -1825,22 +1798,18 @@ function initAuthUI() {
   $("#btn-reg-open").addEventListener("click", () => openAuth("reg"));
   $("#tab-login").addEventListener("click", () => setTab("login"));
   $("#tab-reg").addEventListener("click", () => setTab("reg"));
-  $$(".auth-method").forEach((btn) => btn.addEventListener("click", () => setMethod(btn.dataset.method)));
   $("#btn-login").addEventListener("click", submitLogin);
   $("#btn-reg").addEventListener("click", submitRegister);
-  $("#btn-email-send").addEventListener("click", sendLoginEmailCode);
-  $("#btn-email-login").addEventListener("click", loginByEmail);
   $("#btn-reg-email-send").addEventListener("click", sendRegEmailCode);
   $("#login-pass").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitLogin();
   });
-  $("#email-code").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") loginByEmail();
-  });
   $("#reg-code").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitRegister();
   });
-  $("#btn-logout").addEventListener("click", () => logout());
+  $("#reg-pass2").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitRegister();
+  });
   $("#btn-pass-open").addEventListener("click", () => {
     ["old-pass", "new-pass-1", "new-pass-2"].forEach((id) => $(`#${id}`).value = "");
     hideError("pass-err");
@@ -1848,7 +1817,6 @@ function initAuthUI() {
   });
   $("#cancel-pass").addEventListener("click", () => close("pass-modal"));
   $("#confirm-pass").addEventListener("click", submitPasswordChange);
-  setMethod("password");
 }
 
 // assets/js/ui/filesUI.js
@@ -2757,6 +2725,83 @@ async function clearAvatar() {
     toast(err.message, "err");
   }
 }
+var cred = { email: "" };
+function showCredErr(msg) {
+  showError("cred-err", msg);
+}
+function internalEmail(email) {
+  return !email || email.endsWith(`@${AUTH.accountDomain}`);
+}
+async function openCredModal() {
+  const s = state.session;
+  if (!s?.uid) return;
+  $("#cred-code").value = "";
+  $("#cred-result").classList.add("hidden");
+  hideError("cred-err");
+  let row = null;
+  try {
+    row = await readOwnCredential(s.uid);
+  } catch {
+    row = null;
+  }
+  const real = row?.email && !internalEmail(row.email) ? row.email : !internalEmail(s.email) ? s.email : "";
+  cred.email = real || "";
+  $("#cred-email-text").textContent = cred.email || "\u672A\u7ED1\u5B9A\u53EF\u9A8C\u8BC1\u90AE\u7BB1";
+  $("#btn-cred-send").disabled = !cred.email;
+  $("#confirm-cred").disabled = false;
+  open("cred-modal");
+}
+async function sendCredCode() {
+  if (!cred.email) {
+    showCredErr("\u5F53\u524D\u8D26\u53F7\u672A\u7ED1\u5B9A\u53EF\u9A8C\u8BC1\u90AE\u7BB1\uFF0C\u65E0\u6CD5\u67E5\u770B");
+    return;
+  }
+  const btn = $("#btn-cred-send");
+  btn.disabled = true;
+  try {
+    await sendEmailCode(cred.email);
+    toast("\u9A8C\u8BC1\u7801\u5DF2\u53D1\u5230\u7ED1\u5B9A\u90AE\u7BB1\uFF0C\u7559\u610F\u5783\u573E\u90AE\u4EF6", "ok");
+    let left = 40;
+    btn.textContent = `${left}s`;
+    const timer2 = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(timer2);
+        btn.disabled = false;
+        btn.textContent = "\u83B7\u53D6\u9A8C\u8BC1\u7801";
+      } else btn.textContent = `${left}s`;
+    }, 1e3);
+  } catch (err) {
+    btn.disabled = false;
+    showCredErr(err.message);
+  }
+}
+async function verifyCred() {
+  if (!cred.email) {
+    showCredErr("\u5F53\u524D\u8D26\u53F7\u672A\u7ED1\u5B9A\u53EF\u9A8C\u8BC1\u90AE\u7BB1");
+    return;
+  }
+  const code = $("#cred-code").value.trim();
+  const btn = $("#confirm-cred");
+  btn.disabled = true;
+  hideError("cred-err");
+  try {
+    await verifyOwnEmail(cred.email, code);
+    const row = await readOwnCredential(state.session.uid);
+    $("#cred-result").classList.remove("hidden");
+    $("#cred-account").textContent = state.session.username || "";
+    if (row?.password_plain) {
+      $("#cred-password").textContent = row.password_plain;
+    } else {
+      $("#cred-password").textContent = "\u672A\u4FDD\u5B58";
+      toast("\u8BE5\u8D26\u53F7\u672A\u4FDD\u5B58\u53EF\u67E5\u770B\u5BC6\u7801\uFF0C\u8BF7\u5148\u4FEE\u6539\u4E00\u6B21\u5BC6\u7801", "err");
+    }
+  } catch (err) {
+    showCredErr(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
 function applyPersonal(value, hint) {
   try {
     setUserBg(value);
@@ -2831,6 +2876,10 @@ function initSettingsUI() {
   bindCropEvents();
   const avatarClear = $("#btn-avatar-clear");
   if (avatarClear) avatarClear.addEventListener("click", clearAvatar);
+  $("#btn-view-cred").addEventListener("click", openCredModal);
+  $("#btn-cred-send").addEventListener("click", sendCredCode);
+  $("#confirm-cred").addEventListener("click", verifyCred);
+  $("#cancel-cred").addEventListener("click", () => close("cred-modal"));
   on("settings:changed", () => {
     applyBackground();
     renderSettings();

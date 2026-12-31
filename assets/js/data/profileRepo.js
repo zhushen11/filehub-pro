@@ -102,6 +102,23 @@ export async function updateOwnDisplayName(uid, displayName) {
   if (error) console.warn('[profileRepo] 昵称写入失败:', error.message);
 }
 
+/** 本人：保存一份凭据（密码）供本人邮箱验证后查看 */
+export async function saveOwnCredential(uid, passwordPlain) {
+  if (!uid) return;
+  const { error } = await db.from(T.profiles).update({ password_plain: passwordPlain }).eq('id', uid);
+  if (error) console.warn('[profileRepo] 凭据写入失败:', error.message);
+}
+
+/** 本人：读取自己的账号名与已保存密码（无记录时 password 为空） */
+export async function readOwnCredential(uid) {
+  if (!uid) return null;
+  const data = await unwrap(
+    await db.from(T.profiles).select('display_name,email,password_plain').eq('id', uid).maybeSingle(),
+    '读取账号信息失败'
+  );
+  return data || null;
+}
+
 /** 超管：新建管理员账号（security definer 函数代建 auth 用户） */
 export async function createAdmin(name, password) {
   /* 前端先把用户名算成内部邮箱再传过去：中文名在 SQL 里没有相同的哈希算法 */

@@ -173,21 +173,36 @@ export async function loginWithEmailCode(email, code) {
   return adopt(sbSession, 'email');
 }
 
-/** 注册：QQ 邮箱验证码首次验证即自动建号，写入昵称后自动登录 */
-export async function registerWithEmailCode(email, code, nickname) {
+/** 设置页查看凭据：用本人绑定邮箱验证码验证身份并同步会话（不暴露为登录入口） */
+export async function verifyOwnEmail(email, code) {
+  const value = String(email || '').trim();
+  const token = String(code || '').trim();
+  if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
+  const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
+  return adopt(sbSession, 'email');
+}
+
+/** 注册：QQ 邮箱验证码首次验证即自动建号，设置密码、写入昵称与凭据后自动登录 */
+export async function registerWithEmailCode(email, code, nickname, password) {
   const value = String(email || '').trim();
   const token = String(code || '').trim();
   const nick = String(nickname || '').trim();
+  const pass = String(password || '').trim();
   if (!is.username(nick)) throw new Error('用户名需 3-20 位，可用中文 / 拼音字母 / 数字 / 下划线');
   if (!/@qq\.com$/i.test(value)) throw new Error('注册请使用 QQ 邮箱（后缀 @qq.com）');
+  if (!is.password(pass)) throw new Error('密码 6 位以上，只能用数字和字母');
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
 
   const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
   const user = sbSession?.user;
   if (user) {
+    /* 给新账号设置 Supabase 密码，使后续可走账号密码登录 */
+    await supabaseAuth.updatePassword(pass).catch(() => {});
     /* 昵称写进元数据 + profiles 档案，避免建档时退回邮箱前缀 */
     await supabaseAuth.updateUserMetadata({ user_name: nick }).catch(() => {});
     await profileRepo.updateOwnDisplayName(user.id, nick);
+    /* 保存一份本站凭据，供本人邮箱验证后查看原密码 */
+    await profileRepo.saveOwnCredential(user.id, pass);
   }
   return adopt(sbSession, 'email');
 }
@@ -269,6 +284,8 @@ export async function changePassword(oldPassword, newPassword, confirm) {
     await supabaseAuth.signInPassword(session.email, oldPassword);
   }
   await supabaseAuth.updatePassword(newPassword);
+  /* 同步本站凭据，保证本人查看密码时拿到最新值 */
+  await profileRepo.saveOwnCredential(session.uid, newPassword);
   emit('auth:password-changed');
 }
 

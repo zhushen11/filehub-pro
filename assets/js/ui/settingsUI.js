@@ -4,12 +4,15 @@
 
 import { $, escapeHtml } from '../utils.js';
 import { state, on, emit } from '../core/store.js';
-import { PRESET_BGS } from '../config.js';
+import { PRESET_BGS, AUTH } from '../config.js';
 import * as settingsService from '../services/settingsService.js';
 import * as avatarService from '../services/avatarService.js';
+import * as authService from '../services/authService.js';
+import * as profileRepo from '../data/profileRepo.js';
 import { isSuper, isAdmin, roleShort } from '../services/permission.js';
 import { toast } from './toast.js';
 import * as modal from './modal.js';
+import { showError, hideError } from './modal.js';
 import * as logService from '../services/logService.js';
 
 export function renderSettings() {
@@ -223,6 +226,77 @@ async function clearAvatar() {
   }
 }
 
+/* ---------- 查看账号密码（绑定邮箱验证码验证） ---------- */
+const cred = { email: '' };
+
+function showCredErr(msg) { showError('cred-err', msg); }
+
+function internalEmail(email) {
+  return !email || email.endsWith(`@${AUTH.accountDomain}`);
+}
+
+async function openCredModal() {
+  const s = state.session;
+  if (!s?.uid) return;
+  $('#cred-code').value = '';
+  $('#cred-result').classList.add('hidden');
+  hideError('cred-err');
+
+  let row = null;
+  try { row = await profileRepo.readOwnCredential(s.uid); } catch { row = null; }
+  const real = row?.email && !internalEmail(row.email) ? row.email : (!internalEmail(s.email) ? s.email : '');
+  cred.email = real || '';
+
+  $('#cred-email-text').textContent = cred.email || '未绑定可验证邮箱';
+  $('#btn-cred-send').disabled = !cred.email;
+  $('#confirm-cred').disabled = false;
+  modal.open('cred-modal');
+}
+
+async function sendCredCode() {
+  if (!cred.email) { showCredErr('当前账号未绑定可验证邮箱，无法查看'); return; }
+  const btn = $('#btn-cred-send');
+  btn.disabled = true;
+  try {
+    await authService.sendEmailCode(cred.email);
+    toast('验证码已发到绑定邮箱，留意垃圾邮件', 'ok');
+    let left = 40;
+    btn.textContent = `${left}s`;
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = '获取验证码'; }
+      else btn.textContent = `${left}s`;
+    }, 1000);
+  } catch (err) {
+    btn.disabled = false;
+    showCredErr(err.message);
+  }
+}
+
+async function verifyCred() {
+  if (!cred.email) { showCredErr('当前账号未绑定可验证邮箱'); return; }
+  const code = $('#cred-code').value.trim();
+  const btn = $('#confirm-cred');
+  btn.disabled = true;
+  hideError('cred-err');
+  try {
+    await authService.verifyOwnEmail(cred.email, code);
+    const row = await profileRepo.readOwnCredential(state.session.uid);
+    $('#cred-result').classList.remove('hidden');
+    $('#cred-account').textContent = state.session.username || '';
+    if (row?.password_plain) {
+      $('#cred-password').textContent = row.password_plain;
+    } else {
+      $('#cred-password').textContent = '未保存';
+      toast('该账号未保存可查看密码，请先修改一次密码', 'err');
+    }
+  } catch (err) {
+    showCredErr(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function applyPersonal(value, hint) {
   try {
     settingsService.setUserBg(value);
@@ -306,6 +380,11 @@ export function initSettingsUI() {
   bindCropEvents();
   const avatarClear = $('#btn-avatar-clear');
   if (avatarClear) avatarClear.addEventListener('click', clearAvatar);
+
+  $('#btn-view-cred').addEventListener('click', openCredModal);
+  $('#btn-cred-send').addEventListener('click', sendCredCode);
+  $('#confirm-cred').addEventListener('click', verifyCred);
+  $('#cancel-cred').addEventListener('click', () => modal.close('cred-modal'));
 
   on('settings:changed', () => {
     settingsService.applyBackground();

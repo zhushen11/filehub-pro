@@ -1,7 +1,7 @@
 /* ============================================================
-   ui/authUI.js · 登录（账号密码 / 邮箱验证码）/ 邮箱验证码注册
+   ui/authUI.js · 登录（仅账号密码）/ QQ 邮箱验证码注册（含设置密码）
    ------------------------------------------------------------
-   登录保留账号密码（老账号）和邮箱验证码；注册强制 QQ 邮箱验证码。
+   登录只保留账号密码；注册强制 QQ 邮箱验证码 + 昵称 + 密码。
    这里只管表单交互与提示，"登录后跳哪"由 app.js 订阅 auth:* 处理。
    ============================================================ */
 
@@ -11,7 +11,6 @@ import { toast } from './toast.js';
 import * as authService from '../services/authService.js';
 import { AUTH } from '../config.js';
 
-let activeMethod = 'password';
 const cooldowns = { email: 0 };
 const cooldownTimers = {};
 
@@ -26,23 +25,9 @@ function setTab(tab) {
   $('#tab-reg').className = base + (!loginTab ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:bg-white/5');
 }
 
-/* ---------------- 登录方式切换（账号密码 / 邮箱） ---------------- */
-function setMethod(method) {
-  activeMethod = method === 'email' ? 'email' : 'password';
-
-  $$('.auth-method').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.method === activeMethod);
-  });
-  ['password', 'email'].forEach((name) => {
-    $(`#pane-${name}`)?.classList.toggle('hidden', name !== activeMethod);
-  });
-  ['login-err', 'email-err'].forEach(hideError);
-}
-
 function openAuth(tab) {
   open('auth-modal');
   setTab(tab || 'login');
-  setMethod(activeMethod);
   ['login-err', 'reg-err'].forEach(hideError);
 }
 
@@ -91,40 +76,6 @@ async function submitLogin() {
   }
 }
 
-/* ---------------- 邮箱验证码：登录发码 ---------------- */
-async function sendLoginEmailCode() {
-  hideError('email-err');
-  const button = $('#btn-email-send');
-  const email = $('#email-input').value.trim();
-  if (!email) return showError('email-err', '请先填写邮箱');
-
-  button.disabled = true;
-  try {
-    await authService.sendEmailCode(email);
-    startCooldown('email', button);
-    toast('验证码已发到邮箱，QQ 邮箱留意垃圾邮件', 'ok');
-  } catch (err) {
-    button.disabled = false;
-    showError('email-err', err.message);
-  }
-}
-
-async function loginByEmail() {
-  hideError('email-err');
-  const button = $('#btn-email-login');
-  button.disabled = true;
-  try {
-    const session = await authService.loginWithEmailCode($('#email-input').value.trim(), $('#email-code').value);
-    $('#email-code').value = '';
-    close('auth-modal');
-    toast(`登录成功，${escapeHtml(session.username)}`, 'ok');
-  } catch (err) {
-    showError('email-err', err.message);
-  } finally {
-    button.disabled = false;
-  }
-}
-
 /* ---------------- 注册：QQ 邮箱验证码发码 ---------------- */
 async function sendRegEmailCode() {
   hideError('reg-err');
@@ -143,18 +94,29 @@ async function sendRegEmailCode() {
   }
 }
 
-/* ---------------- 注册：邮箱验证码 + 昵称 ---------------- */
+/* ---------------- 注册：邮箱验证码 + 昵称 + 密码 ---------------- */
 async function submitRegister() {
   hideError('reg-err');
   const nickname = $('#reg-user').value.trim();
   const email = $('#reg-email').value.trim();
   const code = $('#reg-code').value;
+  const pass = $('#reg-pass').value;
+  const pass2 = $('#reg-pass2').value;
   const button = $('#btn-reg');
+
+  if (!/^[A-Za-z0-9]{6,64}$/.test(pass)) {
+    return showError('reg-err', '密码 6 位以上，只能用数字和字母');
+  }
+  if (pass !== pass2) {
+    return showError('reg-err', '两次输入的密码不一致');
+  }
 
   button.disabled = true;
   try {
-    const session = await authService.registerWithEmailCode(email, code, nickname);
+    const session = await authService.registerWithEmailCode(email, code, nickname, pass);
     $('#reg-code').value = '';
+    $('#reg-pass').value = '';
+    $('#reg-pass2').value = '';
     close('auth-modal');
     toast(`注册成功，已自动登录：${session.username}`, 'ok');
   } catch (err) {
@@ -191,26 +153,20 @@ export function initAuthUI() {
   $('#tab-login').addEventListener('click', () => setTab('login'));
   $('#tab-reg').addEventListener('click', () => setTab('reg'));
 
-  $$('.auth-method').forEach((btn) => btn.addEventListener('click', () => setMethod(btn.dataset.method)));
-
   $('#btn-login').addEventListener('click', submitLogin);
   $('#btn-reg').addEventListener('click', submitRegister);
-
-  $('#btn-email-send').addEventListener('click', sendLoginEmailCode);
-  $('#btn-email-login').addEventListener('click', loginByEmail);
   $('#btn-reg-email-send').addEventListener('click', sendRegEmailCode);
 
   $('#login-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitLogin();
   });
-  $('#email-code').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') loginByEmail();
-  });
   $('#reg-code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitRegister();
   });
+  $('#reg-pass2').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitRegister();
+  });
 
-  $('#btn-logout').addEventListener('click', () => authService.logout());
   $('#btn-pass-open').addEventListener('click', () => {
     ['old-pass', 'new-pass-1', 'new-pass-2'].forEach((id) => ($(`#${id}`).value = ''));
     hideError('pass-err');
@@ -218,7 +174,4 @@ export function initAuthUI() {
   });
   $('#cancel-pass').addEventListener('click', () => close('pass-modal'));
   $('#confirm-pass').addEventListener('click', submitPasswordChange);
-
-  /* 默认选中账号密码 */
-  setMethod('password');
 }

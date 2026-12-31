@@ -42,7 +42,6 @@ export function renderNav() {
   const logged = isLoggedIn(session);
 
   toggle('nav-dashboard', logged);
-  toggle('nav-privacy', logged);
   toggle('nav-settings', logged);
   toggle('nav-admin-files', isAdmin(session));
   toggle('nav-chat', logged);
