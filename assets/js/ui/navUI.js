@@ -7,7 +7,7 @@
 
 import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
-import { isLoggedIn, isSuper, isAdmin, roleShort } from '../services/permission.js';
+import { isLoggedIn, isSuper, isAdmin } from '../services/permission.js';
 import * as avatarService from '../services/avatarService.js';
 import { NAV_PRESET } from '../config.js';
 
@@ -50,16 +50,7 @@ export function renderNav() {
   toggle('user-area-login', logged);
 
   if (logged) {
-    const nameEl = $('#topbar-username');
-    const roleEl = $('#topbar-role');
-    if (nameEl) nameEl.textContent = session.username;
     renderTopAvatar(session);
-    if (roleEl) {
-      roleEl.textContent = roleShort(session.role);
-      roleEl.className = `text-xs ${
-        isSuper(session) ? 'text-amber-300' : isAdmin(session) ? 'text-indigo-300' : 'text-slate-400'
-      }`;
-    }
   }
 
   renderCustomNavs();

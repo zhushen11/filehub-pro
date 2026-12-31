@@ -1507,14 +1507,7 @@ function renderNav() {
   toggle("user-area-guest", !logged);
   toggle("user-area-login", logged);
   if (logged) {
-    const nameEl = $("#topbar-username");
-    const roleEl = $("#topbar-role");
-    if (nameEl) nameEl.textContent = session.username;
     renderTopAvatar(session);
-    if (roleEl) {
-      roleEl.textContent = roleShort(session.role);
-      roleEl.className = `text-xs ${isSuper(session) ? "text-amber-300" : isAdmin(session) ? "text-indigo-300" : "text-slate-400"}`;
-    }
   }
   renderCustomNavs();
 }
@@ -2476,6 +2469,7 @@ function initNavAdminUI() {
 
 // assets/js/ui/settingsUI.js
 function renderSettings() {
+  renderAccount();
   const box = $("#preset-bgs");
   if (!box) return;
   const current = effectiveBg();
@@ -2488,6 +2482,30 @@ function renderSettings() {
   ).join("");
   $("#btn-bg-global").classList.toggle("hidden", !isSuper(state.session));
   renderAvatarPreview();
+}
+function renderAccount() {
+  const s = state.session;
+  const nameEl = $("#settings-username");
+  const roleEl = $("#settings-role");
+  const textEl = $("#settings-avatar-text");
+  const imgEl = $("#settings-avatar-img");
+  if (!s?.uid) return;
+  if (nameEl) nameEl.textContent = s.username || "";
+  if (roleEl) {
+    roleEl.textContent = roleShort(s.role);
+    roleEl.className = `text-xs mt-0.5 ${isSuper(s) ? "text-amber-300" : isAdmin(s) ? "text-indigo-300" : "text-slate-400"}`;
+  }
+  if (textEl) textEl.textContent = (s.username || "?").slice(0, 1).toUpperCase();
+  if (imgEl) {
+    const url = getAvatarUrl(s.uid);
+    if (!url) {
+      imgEl.classList.add("hidden");
+      return;
+    }
+    imgEl.onerror = () => imgEl.classList.add("hidden");
+    imgEl.onload = () => imgEl.classList.remove("hidden");
+    imgEl.src = url;
+  }
 }
 function renderAvatarPreview() {
   const s = state.session;
@@ -3846,7 +3864,8 @@ function bindRouter() {
   $$(".nav-item[data-view]").forEach((el) => {
     el.addEventListener("click", () => navigate(el.dataset.view));
   });
-  $("#btn-user-menu").addEventListener("click", () => navigate("settings"));
+  const topAvatar = $("#topbar-avatar");
+  if (topAvatar) topAvatar.addEventListener("click", () => navigate("settings"));
 }
 async function loadAll() {
   await Promise.all([

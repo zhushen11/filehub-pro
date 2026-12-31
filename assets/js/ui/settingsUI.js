@@ -7,11 +7,12 @@ import { state, on, emit } from '../core/store.js';
 import { PRESET_BGS } from '../config.js';
 import * as settingsService from '../services/settingsService.js';
 import * as avatarService from '../services/avatarService.js';
-import { isSuper } from '../services/permission.js';
+import { isSuper, isAdmin, roleShort } from '../services/permission.js';
 import { toast } from './toast.js';
 import * as logService from '../services/logService.js';
 
 export function renderSettings() {
+  renderAccount();
   const box = $('#preset-bgs');
   if (!box) return;
   const current = settingsService.effectiveBg();
@@ -26,6 +27,31 @@ export function renderSettings() {
 
   $('#btn-bg-global').classList.toggle('hidden', !isSuper(state.session));
   renderAvatarPreview();
+}
+
+/** 账户卡片：昵称、角色与头像 */
+function renderAccount() {
+  const s = state.session;
+  const nameEl = $('#settings-username');
+  const roleEl = $('#settings-role');
+  const textEl = $('#settings-avatar-text');
+  const imgEl = $('#settings-avatar-img');
+  if (!s?.uid) return;
+  if (nameEl) nameEl.textContent = s.username || '';
+  if (roleEl) {
+    roleEl.textContent = roleShort(s.role);
+    roleEl.className = `text-xs mt-0.5 ${
+      isSuper(s) ? 'text-amber-300' : isAdmin(s) ? 'text-indigo-300' : 'text-slate-400'
+    }`;
+  }
+  if (textEl) textEl.textContent = (s.username || '?').slice(0, 1).toUpperCase();
+  if (imgEl) {
+    const url = avatarService.getAvatarUrl(s.uid);
+    if (!url) { imgEl.classList.add('hidden'); return; }
+    imgEl.onerror = () => imgEl.classList.add('hidden');
+    imgEl.onload = () => imgEl.classList.remove('hidden');
+    imgEl.src = url;
+  }
 }
 
 /** 头像预览：有头像显示图片，失败/未设置回退首字 */

@@ -91,7 +91,8 @@ function bindRouter() {
   $$('.nav-item[data-view]').forEach((el) => {
     el.addEventListener('click', () => navigate(el.dataset.view));
   });
-  $('#btn-user-menu').addEventListener('click', () => navigate('settings'));
+  const topAvatar = $('#topbar-avatar');
+  if (topAvatar) topAvatar.addEventListener('click', () => navigate('settings'));
 }
 
 /* ================= 数据同步 ================= */
