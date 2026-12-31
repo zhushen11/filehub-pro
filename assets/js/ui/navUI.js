@@ -8,6 +8,7 @@
 import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
 import { isLoggedIn, isSuper, isAdmin, roleShort } from '../services/permission.js';
+import * as avatarService from '../services/avatarService.js';
 import { NAV_PRESET, ROLE } from '../config.js';
 
 let lastCustomSignature = '';
@@ -15,6 +16,22 @@ let lastCustomSignature = '';
 function toggle(id, visible) {
   const el = $(`#${id}`);
   if (el) el.classList.toggle('hidden', !visible);
+}
+
+/** 顶部头像：有自定义头像显示图片，否则首字 */
+function renderTopAvatar(session) {
+  const textEl = $('#topbar-avatar-text');
+  const imgEl = $('#topbar-avatar-img');
+  if (!imgEl || !textEl) return;
+  textEl.textContent = (session.username || '?').slice(0, 1).toUpperCase();
+  const url = avatarService.getAvatarUrl(session.uid);
+  if (!url) {
+    imgEl.classList.add('hidden');
+    return;
+  }
+  imgEl.onerror = () => imgEl.classList.add('hidden');
+  imgEl.onload = () => imgEl.classList.remove('hidden');
+  imgEl.src = url;
 }
 
 export function renderNav() {
@@ -37,6 +54,7 @@ export function renderNav() {
     const nameEl = $('#topbar-username');
     const roleEl = $('#topbar-role');
     if (nameEl) nameEl.textContent = session.username;
+    renderTopAvatar(session);
     if (roleEl) {
       roleEl.textContent = roleShort(session.role);
       roleEl.className = `text-xs ${

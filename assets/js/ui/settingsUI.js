@@ -3,9 +3,10 @@
    ============================================================ */
 
 import { $, escapeHtml } from '../utils.js';
-import { state, on } from '../core/store.js';
+import { state, on, emit } from '../core/store.js';
 import { PRESET_BGS } from '../config.js';
 import * as settingsService from '../services/settingsService.js';
+import * as avatarService from '../services/avatarService.js';
 import { isSuper } from '../services/permission.js';
 import { toast } from './toast.js';
 import * as logService from '../services/logService.js';
@@ -24,6 +25,49 @@ export function renderSettings() {
   ).join('');
 
   $('#btn-bg-global').classList.toggle('hidden', !isSuper(state.session));
+  renderAvatarPreview();
+}
+
+/** 头像预览：有头像显示图片，失败/未设置回退首字 */
+function renderAvatarPreview() {
+  const s = state.session;
+  const img = $('#avatar-img');
+  const fb = $('#avatar-fallback');
+  if (!img || !fb) return;
+  if (!s?.uid) {
+    img.classList.add('hidden');
+    fb.textContent = '?';
+    return;
+  }
+  fb.textContent = (s.username || '?').slice(0, 1).toUpperCase();
+  img.onerror = () => img.classList.add('hidden');
+  img.onload = () => img.classList.remove('hidden');
+  img.src = avatarService.getAvatarUrl(s.uid);
+}
+
+async function handleAvatarFile(file) {
+  if (!file) return;
+  try {
+    const dataUrl = await avatarService.uploadFromFile(file);
+    const img = $('#avatar-img');
+    if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
+    toast('头像已更新', 'ok');
+    emit('avatar:changed', state.session);
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function clearAvatar() {
+  try {
+    await avatarService.removeCurrent();
+    const img = $('#avatar-img');
+    if (img) img.classList.add('hidden');
+    emit('avatar:changed', state.session);
+    toast('已恢复默认头像', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
 }
 
 function applyPersonal(value, hint) {
@@ -96,6 +140,18 @@ export function initSettingsUI() {
   });
 
   $('#btn-bg-global').addEventListener('click', setAsGlobal);
+
+  const avatarInput = $('#avatar-input');
+  const avatarSelect = $('#btn-avatar-select');
+  if (avatarSelect && avatarInput) {
+    avatarSelect.addEventListener('click', () => avatarInput.click());
+    avatarInput.addEventListener('change', () => {
+      handleAvatarFile(avatarInput.files[0]);
+      avatarInput.value = '';
+    });
+  }
+  const avatarClear = $('#btn-avatar-clear');
+  if (avatarClear) avatarClear.addEventListener('click', clearAvatar);
 
   on('settings:changed', () => {
     settingsService.applyBackground();

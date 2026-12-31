@@ -153,6 +153,11 @@ function bindAppEvents() {
 
   on('settings:changed', renderNav);
 
+  on('avatar:changed', () => {
+    renderNav();
+    renderChatView();
+  });
+
   on('auth:login', () => {
     navigate('dashboard');
     sync();

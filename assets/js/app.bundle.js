@@ -12,6 +12,9 @@ var SUPABASE = {
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: "yftop", doc: "yftxt", icons: "xttop", pet: "jbotai" },
   iconFolder: "pics",
+  // 用户头像存 yftop/toxiang/（系统目录，界面备注“用户头像”），文件名用账号 uid
+  avatarFolder: "toxiang",
+  avatarSize: 256,
   // 超管专属「服务器文件夹」面板可见的桶（key 对应 buckets）
   serverBuckets: [
     { key: "image", name: "yftop \xB7 \u7528\u6237\u56FE\u7247" },
@@ -1402,11 +1405,93 @@ function markSynced() {
   patchMetrics({ lastSyncAt: Date.now() });
 }
 
+// assets/js/data/avatarRepo.js
+var BUCKET2 = SUPABASE.buckets.image;
+var FOLDER = SUPABASE.avatarFolder;
+function avatarPath(uid) {
+  return `${FOLDER}/${uid}.webp`;
+}
+function avatarUrl(uid) {
+  if (!uid) return "";
+  return `${SUPABASE.url}/storage/v1/object/public/${BUCKET2}/${encodeURIComponent(avatarPath(uid))}`;
+}
+async function uploadAvatar(uid, blob) {
+  countRequest();
+  const { error } = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: true, contentType: "image/webp" });
+  if (error) throw new Error("\u5934\u50CF\u4E0A\u4F20\u5931\u8D25\uFF1A" + error.message);
+}
+async function removeAvatar(uid) {
+  if (!uid) return;
+  countRequest();
+  const { error } = await db.storage.from(BUCKET2).remove([avatarPath(uid)]);
+  if (error && !/not found|NoSuchKey|404/i.test(error.message)) {
+    throw new Error("\u5934\u50CF\u5220\u9664\u5931\u8D25\uFF1A" + error.message);
+  }
+}
+
+// assets/js/services/avatarService.js
+function getAvatarUrl(uid) {
+  return avatarUrl(uid);
+}
+function compressAvatar(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) return reject(new Error("\u8BF7\u9009\u62E9\u56FE\u7247\u6587\u4EF6"));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("\u56FE\u7247\u8BFB\u53D6\u5931\u8D25"));
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("\u56FE\u7247\u89E3\u7801\u5931\u8D25\uFF0C\u8BF7\u66F4\u6362\u56FE\u7247"));
+      img.onload = () => {
+        const size = SUPABASE.avatarSize;
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error("\u5934\u50CF\u538B\u7F29\u5931\u8D25"));
+          resolve({ blob, dataUrl: canvas.toDataURL("image/webp", 0.85) });
+        }, "image/webp", 0.85);
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function uploadFromFile(file) {
+  const session = state.session;
+  if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u8BBE\u7F6E\u5934\u50CF");
+  const { blob, dataUrl } = await compressAvatar(file);
+  await uploadAvatar(session.uid, blob);
+  return dataUrl;
+}
+async function removeCurrent() {
+  const session = state.session;
+  if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55");
+  await removeAvatar(session.uid);
+}
+
 // assets/js/ui/navUI.js
 var lastCustomSignature = "";
 function toggle(id, visible) {
   const el = $(`#${id}`);
   if (el) el.classList.toggle("hidden", !visible);
+}
+function renderTopAvatar(session) {
+  const textEl = $("#topbar-avatar-text");
+  const imgEl = $("#topbar-avatar-img");
+  if (!imgEl || !textEl) return;
+  textEl.textContent = (session.username || "?").slice(0, 1).toUpperCase();
+  const url = getAvatarUrl(session.uid);
+  if (!url) {
+    imgEl.classList.add("hidden");
+    return;
+  }
+  imgEl.onerror = () => imgEl.classList.add("hidden");
+  imgEl.onload = () => imgEl.classList.remove("hidden");
+  imgEl.src = url;
 }
 function renderNav() {
   const session = state.session;
@@ -1425,6 +1510,7 @@ function renderNav() {
     const nameEl = $("#topbar-username");
     const roleEl = $("#topbar-role");
     if (nameEl) nameEl.textContent = session.username;
+    renderTopAvatar(session);
     if (roleEl) {
       roleEl.textContent = roleShort(session.role);
       roleEl.className = `text-xs ${isSuper(session) ? "text-amber-300" : isAdmin(session) ? "text-indigo-300" : "text-slate-400"}`;
@@ -2401,6 +2487,48 @@ function renderSettings() {
       </div>`
   ).join("");
   $("#btn-bg-global").classList.toggle("hidden", !isSuper(state.session));
+  renderAvatarPreview();
+}
+function renderAvatarPreview() {
+  const s = state.session;
+  const img = $("#avatar-img");
+  const fb = $("#avatar-fallback");
+  if (!img || !fb) return;
+  if (!s?.uid) {
+    img.classList.add("hidden");
+    fb.textContent = "?";
+    return;
+  }
+  fb.textContent = (s.username || "?").slice(0, 1).toUpperCase();
+  img.onerror = () => img.classList.add("hidden");
+  img.onload = () => img.classList.remove("hidden");
+  img.src = getAvatarUrl(s.uid);
+}
+async function handleAvatarFile(file) {
+  if (!file) return;
+  try {
+    const dataUrl = await uploadFromFile(file);
+    const img = $("#avatar-img");
+    if (img) {
+      img.src = dataUrl;
+      img.classList.remove("hidden");
+    }
+    toast("\u5934\u50CF\u5DF2\u66F4\u65B0", "ok");
+    emit("avatar:changed", state.session);
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+async function clearAvatar() {
+  try {
+    await removeCurrent();
+    const img = $("#avatar-img");
+    if (img) img.classList.add("hidden");
+    emit("avatar:changed", state.session);
+    toast("\u5DF2\u6062\u590D\u9ED8\u8BA4\u5934\u50CF", "ok");
+  } catch (err) {
+    toast(err.message, "err");
+  }
 }
 function applyPersonal(value, hint) {
   try {
@@ -2464,6 +2592,17 @@ function initSettingsUI() {
     toast("\u5DF2\u6062\u590D\u9ED8\u8BA4\u80CC\u666F", "ok");
   });
   $("#btn-bg-global").addEventListener("click", setAsGlobal);
+  const avatarInput = $("#avatar-input");
+  const avatarSelect = $("#btn-avatar-select");
+  if (avatarSelect && avatarInput) {
+    avatarSelect.addEventListener("click", () => avatarInput.click());
+    avatarInput.addEventListener("change", () => {
+      handleAvatarFile(avatarInput.files[0]);
+      avatarInput.value = "";
+    });
+  }
+  const avatarClear = $("#btn-avatar-clear");
+  if (avatarClear) avatarClear.addEventListener("click", clearAvatar);
   on("settings:changed", () => {
     applyBackground();
     renderSettings();
@@ -2594,6 +2733,17 @@ function isMine(row) {
   if (!s) return false;
   return row.sender_id === s.uid || row.sender === s.username;
 }
+function canDelete(row) {
+  const s = state.session;
+  if (!s) return false;
+  if (row.sender_id === s.uid) return true;
+  if (isSuper(s)) return true;
+  if (isAdmin(s)) {
+    const target = state.users.find((u) => u.uid === row.sender_id);
+    return target ? target.role !== "super" : true;
+  }
+  return false;
+}
 function render() {
   const box = $("#chat-messages");
   if (!box) return;
@@ -2604,13 +2754,15 @@ function render() {
   }
   box.innerHTML = list4.map((row) => {
     const mine = isMine(row);
-    const canDelete = mine || isAdmin(state.session);
+    const delAllowed = canDelete(row);
     const name = row.sender || "\u533F\u540D";
-    const avatar = escapeHtml(name.slice(0, 1).toUpperCase());
+    const fallback = escapeHtml(name.slice(0, 1).toUpperCase());
     const color = colorOf(name);
-    const del = canDelete && row.id ? `<button class="chat-del" data-del="${escapeHtml(row.id)}"><i class="fa fa-trash-o"></i> \u5220\u9664</button>` : "";
+    const avatarUrl2 = getAvatarUrl(row.sender_id);
+    const avatarImg = avatarUrl2 ? `<img class="chat-avatar-img" src="${avatarUrl2}" alt="" onerror="this.remove()">` : "";
+    const del = delAllowed && row.id ? `<button class="chat-del" data-del="${escapeHtml(row.id)}"><i class="fa fa-trash-o"></i> \u5220\u9664</button>` : "";
     return `<div class="chat-row${mine ? " mine" : ""}">
-        <div class="chat-avatar" style="background:${color}">${avatar}</div>
+        <div class="chat-avatar" style="background:${color}">${fallback}${avatarImg}</div>
         <div class="chat-main">
           <div class="chat-meta"><span>${escapeHtml(name)}</span><span>${escapeHtml(clock(row.created_at))}</span></div>
           <div class="chat-bubble">${escapeHtml(row.content)}</div>
@@ -2661,6 +2813,7 @@ function renderChatView() {
 var SUPABASE2 = SUPABASE;
 var MAP_FILE = ".folder-map.json";
 var HIDDEN = [".keep", MAP_FILE];
+var SYSTEM_DIRS = { [SUPABASE2.avatarFolder + "/"]: "\u7528\u6237\u5934\u50CF" };
 var items = [];
 var dirMap = {};
 function selectedBucket() {
@@ -2673,15 +2826,26 @@ function prefix() {
   const raw = ($("#server-prefix")?.value || "").trim();
   return raw && !raw.endsWith("/") ? raw + "/" : raw;
 }
+function parentPrefix() {
+  const p = prefix();
+  if (!p) return "";
+  const parts = p.split("/").filter(Boolean);
+  parts.pop();
+  return parts.length ? parts.join("/") + "/" : "";
+}
 function bucketUrl(bucket, path) {
   return `${SUPABASE2.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
 }
 async function loadMap(bucket) {
   const { data, error } = await db.storage.from(bucket).download(MAP_FILE);
-  if (error || !data) return {};
+  if (error || !data) {
+    if (error) console.warn("[serverUI] \u8BFB\u53D6\u6620\u5C04\u5931\u8D25:", error.message);
+    return {};
+  }
   try {
     return JSON.parse(await data.text()) || {};
-  } catch {
+  } catch (e) {
+    console.warn("[serverUI] \u89E3\u6790\u6620\u5C04\u5931\u8D25:", e.message);
     return {};
   }
 }
@@ -2690,7 +2854,16 @@ async function saveMap(bucket, map) {
   await db.storage.from(bucket).upload(MAP_FILE, body, { upsert: true });
 }
 function displayName(relPath) {
-  return dirMap[relPath] || relPath.replace(/\/$/, "");
+  if (dirMap[relPath]) return dirMap[relPath];
+  if (SYSTEM_DIRS[relPath]) return SYSTEM_DIRS[relPath];
+  const base = relPath.replace(/\/$/, "");
+  for (const [k, v] of Object.entries(dirMap)) {
+    if (k.replace(/\/$/, "") === base) return v;
+  }
+  for (const [k, v] of Object.entries(SYSTEM_DIRS)) {
+    if (k.replace(/\/$/, "") === base) return v;
+  }
+  return base;
 }
 async function refresh(useCachedMap = true) {
   const box = $("#server-list");
@@ -2713,6 +2886,9 @@ async function refresh(useCachedMap = true) {
   if (summary) {
     summary.textContent = `${name} \xB7 ${files2.length} \u4E2A\u6587\u4EF6${dirs.length ? ` \xB7 ${dirs.length} \u4E2A\u6587\u4EF6\u5939` : ""}`;
   }
+  const upBtn = $("#btn-server-up");
+  if (upBtn) upBtn.disabled = !pfx;
+  if (upBtn) upBtn.classList.toggle("opacity-40", !pfx);
   if (!items.length) {
     box.innerHTML = "";
     empty?.classList.remove("hidden");
@@ -2721,7 +2897,8 @@ async function refresh(useCachedMap = true) {
   empty?.classList.add("hidden");
   box.innerHTML = items.map((o) => {
     const isDir = o.metadata == null || o.id == null;
-    const rel = isDir ? pfx + o.name + "/" : pfx + o.name;
+    const clean = String(o.name || "").replace(/\/+$/, "");
+    const rel = isDir ? pfx + clean + "/" : pfx + clean;
     const label = escapeHtml(displayName(rel));
     const size = isDir ? "" : formatSize(o.metadata?.size || 0);
     const icon = isDir ? "fa-folder" : "fa-file-o";
@@ -2767,7 +2944,8 @@ async function collectDir(bucket, dirRel) {
   let out = [];
   for (const o of data || []) {
     const isDir = o.metadata == null || o.id == null;
-    const full = isDir ? dirRel + o.name + "/" : dirRel + o.name;
+    const clean = String(o.name || "").replace(/\/+$/, "");
+    const full = isDir ? dirRel + clean + "/" : dirRel + clean;
     if (isDir) out = out.concat(await collectDir(bucket, full));
     else out.push(full);
   }
@@ -2856,6 +3034,13 @@ function initServerUI() {
   }
   const refreshBtn = $("#btn-server-refresh");
   if (refreshBtn) refreshBtn.addEventListener("click", refresh);
+  const upBtn = $("#btn-server-up");
+  if (upBtn) upBtn.addEventListener("click", () => {
+    const parent = parentPrefix();
+    const input = $("#server-prefix");
+    if (input) input.value = parent;
+    refresh();
+  });
   const folderBtn = $("#btn-server-folder");
   if (folderBtn) folderBtn.addEventListener("click", () => {
     clearErr();
@@ -2884,19 +3069,19 @@ function renderServerView() {
 }
 
 // assets/js/ui/iconCarousel.js
-var BUCKET2 = SUPABASE.buckets.icons;
-var FOLDER = SUPABASE.iconFolder;
+var BUCKET3 = SUPABASE.buckets.icons;
+var FOLDER2 = SUPABASE.iconFolder;
 var files = [];
 var currentIndex = -1;
 var timer = null;
 var locked = false;
 function publicUrl2(name) {
-  const { data } = db.storage.from(BUCKET2).getPublicUrl(`${FOLDER}/${name}`);
+  const { data } = db.storage.from(BUCKET3).getPublicUrl(`${FOLDER2}/${name}`);
   return data?.publicUrl || "";
 }
 async function loadList() {
   try {
-    const { data, error } = await db.storage.from(BUCKET2).list(FOLDER, { limit: 500 });
+    const { data, error } = await db.storage.from(BUCKET3).list(FOLDER2, { limit: 500 });
     if (error) throw error;
     files = (data || []).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f.name || "")).map((f) => f.name).sort();
     if (files.length && !timer) timer = setInterval(rotate, TIMING.iconRotate);
@@ -3706,6 +3891,10 @@ function bindAppEvents() {
     applyBackground();
   });
   on("settings:changed", renderNav);
+  on("avatar:changed", () => {
+    renderNav();
+    renderChatView();
+  });
   on("auth:login", () => {
     navigate("dashboard");
     sync();

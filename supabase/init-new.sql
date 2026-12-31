@@ -406,9 +406,20 @@ create policy messages_read_auth on public.messages
   for select to authenticated using (true);
 create policy messages_insert_auth on public.messages
   for insert to authenticated with check (sender_id = auth.uid());
+-- 删除规则：本人可删自己；超管可删所有人；管理员只能删普通用户，不能删超管
 create policy messages_delete_scoped on public.messages
   for delete to authenticated
-  using (sender_id = auth.uid() or public.is_admin());
+  using (
+    sender_id = auth.uid()
+    or public.is_super()
+    or (
+      public.is_admin()
+      and not exists (
+        select 1 from public.profiles p
+        where p.id = sender_id and p.role = 'super'
+      )
+    )
+  );
 
 grant select, insert, delete on public.messages to authenticated;
 

@@ -8,7 +8,8 @@
 import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
 import * as chatService from '../services/chatService.js';
-import { isAdmin } from '../services/permission.js';
+import { isAdmin, isSuper } from '../services/permission.js';
+import * as avatarService from '../services/avatarService.js';
 import { toast } from './toast.js';
 
 const AVATAR_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
@@ -32,6 +33,19 @@ function isMine(row) {
   return row.sender_id === s.uid || row.sender === s.username;
 }
 
+/** 删除权限：本人可删自己；超管可删所有人；管理员只能删普通用户，不能删超管 */
+function canDelete(row) {
+  const s = state.session;
+  if (!s) return false;
+  if (row.sender_id === s.uid) return true;
+  if (isSuper(s)) return true;
+  if (isAdmin(s)) {
+    const target = state.users.find((u) => u.uid === row.sender_id);
+    return target ? target.role !== 'super' : true;
+  }
+  return false;
+}
+
 function render() {
   const box = $('#chat-messages');
   if (!box) return;
@@ -45,15 +59,19 @@ function render() {
   box.innerHTML = list
     .map((row) => {
       const mine = isMine(row);
-      const canDelete = mine || isAdmin(state.session);
+      const delAllowed = canDelete(row);
       const name = row.sender || '匿名';
-      const avatar = escapeHtml(name.slice(0, 1).toUpperCase());
+      const fallback = escapeHtml(name.slice(0, 1).toUpperCase());
       const color = colorOf(name);
-      const del = canDelete && row.id
+      const avatarUrl = avatarService.getAvatarUrl(row.sender_id);
+      const avatarImg = avatarUrl
+        ? `<img class="chat-avatar-img" src="${avatarUrl}" alt="" onerror="this.remove()">`
+        : '';
+      const del = delAllowed && row.id
         ? `<button class="chat-del" data-del="${escapeHtml(row.id)}"><i class="fa fa-trash-o"></i> 删除</button>`
         : '';
       return `<div class="chat-row${mine ? ' mine' : ''}">
-        <div class="chat-avatar" style="background:${color}">${avatar}</div>
+        <div class="chat-avatar" style="background:${color}">${fallback}${avatarImg}</div>
         <div class="chat-main">
           <div class="chat-meta"><span>${escapeHtml(name)}</span><span>${escapeHtml(clock(row.created_at))}</span></div>
           <div class="chat-bubble">${escapeHtml(row.content)}</div>

@@ -17,6 +17,8 @@ import { toast } from './toast.js';
 const SUPABASE = CFG;
 const MAP_FILE = '.folder-map.json';
 const HIDDEN = ['.keep', MAP_FILE];
+/* 系统目录的固定中文备注（不写进映射文件） */
+const SYSTEM_DIRS = { [SUPABASE.avatarFolder + '/']: '用户头像' };
 
 let items = [];
 let dirMap = {};
@@ -33,6 +35,15 @@ function prefix() {
   return raw && !raw.endsWith('/') ? raw + '/' : raw;
 }
 
+/** 上一级目录前缀；已在根目录时返回空字符串 */
+function parentPrefix() {
+  const p = prefix();
+  if (!p) return '';
+  const parts = p.split('/').filter(Boolean);
+  parts.pop();
+  return parts.length ? parts.join('/') + '/' : '';
+}
+
 function bucketUrl(bucket, path) {
   return `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
 }
@@ -40,10 +51,14 @@ function bucketUrl(bucket, path) {
 /* ---------- 中文 <-> 英文 映射 ---------- */
 async function loadMap(bucket) {
   const { data, error } = await db.storage.from(bucket).download(MAP_FILE);
-  if (error || !data) return {};
+  if (error || !data) {
+    if (error) console.warn('[serverUI] 读取映射失败:', error.message);
+    return {};
+  }
   try {
     return JSON.parse(await data.text()) || {};
-  } catch {
+  } catch (e) {
+    console.warn('[serverUI] 解析映射失败:', e.message);
     return {};
   }
 }
@@ -53,9 +68,18 @@ async function saveMap(bucket, map) {
   await db.storage.from(bucket).upload(MAP_FILE, body, { upsert: true });
 }
 
-/** 目录/文件的界面显示名：优先取中文映射，否则用英文原名 */
+/** 目录/文件的界面显示名：优先全路径中文映射，其次末级名匹配，否则用英文原名 */
 function displayName(relPath) {
-  return dirMap[relPath] || relPath.replace(/\/$/, '');
+  if (dirMap[relPath]) return dirMap[relPath];
+  if (SYSTEM_DIRS[relPath]) return SYSTEM_DIRS[relPath];
+  const base = relPath.replace(/\/$/, '');
+  for (const [k, v] of Object.entries(dirMap)) {
+    if (k.replace(/\/$/, '') === base) return v;
+  }
+  for (const [k, v] of Object.entries(SYSTEM_DIRS)) {
+    if (k.replace(/\/$/, '') === base) return v;
+  }
+  return base;
 }
 
 /* ---------- 列表 ---------- */
@@ -85,6 +109,10 @@ async function refresh(useCachedMap = true) {
     summary.textContent = `${name} · ${files.length} 个文件${dirs.length ? ` · ${dirs.length} 个文件夹` : ''}`;
   }
 
+  const upBtn = $('#btn-server-up');
+  if (upBtn) upBtn.disabled = !pfx;
+  if (upBtn) upBtn.classList.toggle('opacity-40', !pfx);
+
   if (!items.length) {
     box.innerHTML = '';
     empty?.classList.remove('hidden');
@@ -95,7 +123,8 @@ async function refresh(useCachedMap = true) {
   box.innerHTML = items
     .map((o) => {
       const isDir = o.metadata == null || o.id == null;
-      const rel = isDir ? pfx + o.name + '/' : pfx + o.name;
+      const clean = String(o.name || '').replace(/\/+$/, '');
+      const rel = isDir ? pfx + clean + '/' : pfx + clean;
       const label = escapeHtml(displayName(rel));
       const size = isDir ? '' : formatSize(o.metadata?.size || 0);
       const icon = isDir ? 'fa-folder' : 'fa-file-o';
@@ -149,7 +178,8 @@ async function collectDir(bucket, dirRel) {
   let out = [];
   for (const o of data || []) {
     const isDir = o.metadata == null || o.id == null;
-    const full = isDir ? dirRel + o.name + '/' : dirRel + o.name;
+    const clean = String(o.name || '').replace(/\/+$/, '');
+    const full = isDir ? dirRel + clean + '/' : dirRel + clean;
     if (isDir) out = out.concat(await collectDir(bucket, full));
     else out.push(full); // 递归删除时连占位 .keep 一并清掉，不过滤隐藏文件
   }
@@ -250,6 +280,14 @@ export function initServerUI() {
   }
   const refreshBtn = $('#btn-server-refresh');
   if (refreshBtn) refreshBtn.addEventListener('click', refresh);
+
+  const upBtn = $('#btn-server-up');
+  if (upBtn) upBtn.addEventListener('click', () => {
+    const parent = parentPrefix();
+    const input = $('#server-prefix');
+    if (input) input.value = parent;
+    refresh();
+  });
 
   const folderBtn = $('#btn-server-folder');
   if (folderBtn) folderBtn.addEventListener('click', () => { clearErr(); open('folder-modal'); });
