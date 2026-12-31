@@ -6,7 +6,7 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>FileHub Pro</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.3.7">
+<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.3.8">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
@@ -55,9 +55,9 @@
     document.head.appendChild(retry);
   })();
 </script>
-<link rel="stylesheet" href="assets/css/app.css?v=4.3.7" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/app.css?v=4.3.8" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
-<link rel="stylesheet" href="assets/css/pet.css?v=4.3.7" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/pet.css?v=4.3.8" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
 </head>
 <body>
@@ -384,7 +384,7 @@
 </main>
 
 <footer class="max-w-7xl mx-auto px-4 pb-8 text-center text-xs text-slate-600">
-  FileHub Pro v4.3.7 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
+  FileHub Pro v4.3.8 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
 </footer>
 
 <!-- ==================== 登录/注册弹窗 ==================== -->
@@ -544,6 +544,27 @@
   </div>
 </div>
 
+<!-- ==================== 头像裁剪弹窗 ==================== -->
+<div id="avatar-crop-modal" class="modal-mask">
+  <div class="modal-box fade-in">
+    <h3 class="font-bold text-lg text-white mb-1"><i class="fa fa-crop text-indigo-400 mr-2"></i>调整头像</h3>
+    <p class="text-xs text-slate-400 mb-4">拖动图片调整位置，滑块缩放大小，圆形区域内即为最终头像</p>
+    <div id="crop-stage" class="crop-stage">
+      <img id="crop-img" class="crop-img" alt="裁剪预览">
+      <div class="crop-ring"></div>
+    </div>
+    <div class="flex items-center gap-3 mt-4">
+      <i class="fa fa-search-plus text-slate-400 text-sm"></i>
+      <input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1" class="flex-1 crop-zoom">
+      <span id="crop-zoom-val" class="text-xs text-slate-400 w-10 text-right">1.0×</span>
+    </div>
+    <div class="flex gap-3 mt-4">
+      <button id="crop-cancel" class="btn-ghost flex-1">取消</button>
+      <button id="crop-ok" class="btn-primary flex-1">保存头像</button>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== 预览弹窗 ==================== -->
 <div id="preview-modal" class="modal-mask !bg-black/85">
   <button id="close-preview" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 text-white hover:bg-white/20 transition text-lg z-10"><i class="fa fa-times"></i></button>
@@ -599,6 +620,6 @@
   })();
 </script>
 <!-- 首屏只加载一个打包产物：45 个模块合成 1 个请求，弱网/Pages 偶发 503 下也不会半路断链 -->
-<script type="module" src="assets/js/app.bundle.js?v=4.3.7"></script>
+<script type="module" src="assets/js/app.bundle.js?v=4.3.8"></script>
 </body>
 </html>

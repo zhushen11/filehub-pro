@@ -149,6 +149,49 @@ select.input-dark option { background: #1e293b; color: #e2e8f0; }
   width: 100%; max-width: 440px; padding: 28px;
 }
 
+/* ---------- 头像裁剪器 ---------- */
+.crop-stage {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 20px;
+  background: #0f172a;
+  border: 1px solid rgba(255, 255, 255, .12);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-stage:active { cursor: grabbing; }
+
+.crop-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+.crop-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 86%;
+  height: 86%;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, .55);
+  border-radius: 50%;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, .35);
+  pointer-events: none;
+}
+
+.crop-zoom { accent-color: #6366f1; }
+
 /* ---------- Toast 提示 ---------- */
 .toast {
   min-width: 200px; max-width: 78vw;

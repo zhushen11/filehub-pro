@@ -9,6 +9,7 @@ import * as settingsService from '../services/settingsService.js';
 import * as avatarService from '../services/avatarService.js';
 import { isSuper, isAdmin, roleShort } from '../services/permission.js';
 import { toast } from './toast.js';
+import * as modal from './modal.js';
 import * as logService from '../services/logService.js';
 
 export function renderSettings() {
@@ -71,12 +72,111 @@ function renderAvatarPreview() {
   img.src = avatarService.getAvatarUrl(s.uid);
 }
 
-async function handleAvatarFile(file) {
-  if (!file) return;
+/* ---------- 头像裁剪 ---------- */
+const crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxScale: 3, dragging: false };
+
+function cropClamp() {
+  const w = crop.img.width * crop.scale;
+  const h = crop.img.height * crop.scale;
+  crop.ox = w <= crop.view ? (crop.view - w) / 2 : Math.min(0, Math.max(crop.view - w, crop.ox));
+  crop.oy = h <= crop.view ? (crop.view - h) / 2 : Math.min(0, Math.max(crop.view - h, crop.oy));
+}
+
+function applyCrop() {
+  const img = $('#crop-img');
+  if (!img || !crop.img) return;
+  img.style.width = crop.img.width * crop.scale + 'px';
+  img.style.height = crop.img.height * crop.scale + 'px';
+  img.style.left = crop.ox + 'px';
+  img.style.top = crop.oy + 'px';
+  const zoom = $('#crop-zoom');
+  if (zoom) zoom.value = crop.scale;
+  const val = $('#crop-zoom-val');
+  if (val) val.textContent = crop.scale.toFixed(1) + '×';
+}
+
+function openCropModal(file) {
+  avatarService.readImage(file).then((img) => {
+    crop.img = img;
+    modal.open('avatar-crop-modal');
+    const stage = $('#crop-stage');
+    crop.view = stage ? stage.clientWidth || 280 : 280;
+    const contain = crop.view / Math.max(img.width, img.height);
+    crop.minScale = contain;
+    crop.maxScale = contain * 3;
+    crop.scale = contain;
+    crop.ox = (crop.view - img.width * crop.scale) / 2;
+    crop.oy = (crop.view - img.height * crop.scale) / 2;
+    const zoom = $('#crop-zoom');
+    if (zoom) { zoom.min = crop.minScale; zoom.max = crop.maxScale; }
+    const cropImg = $('#crop-img');
+    cropImg.src = img.src;
+    applyCrop();
+  }).catch((err) => toast(err.message, 'err'));
+}
+
+function closeCropModal() {
+  modal.close('avatar-crop-modal');
+  crop.img = null;
+}
+
+function bindCropEvents() {
+  const stage = $('#crop-stage');
+  const img = $('#crop-img');
+  const zoom = $('#crop-zoom');
+  if (!stage || !img) return;
+
+  // 拖动定位
+  let startX = 0, startY = 0, startOx = 0, startOy = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    if (!crop.img) return;
+    crop.dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    startOx = crop.ox; startOy = crop.oy;
+    stage.setPointerCapture?.(e.pointerId);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!crop.dragging) return;
+    crop.ox = startOx + (e.clientX - startX);
+    crop.oy = startOy + (e.clientY - startY);
+    cropClamp();
+    applyCrop();
+  });
+  const endDrag = () => { crop.dragging = false; };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // 缩放（以图片中心为锚点）
+  if (zoom) {
+    zoom.addEventListener('input', () => {
+      if (!crop.img) return;
+      const next = Math.min(crop.maxScale, Math.max(crop.minScale, parseFloat(zoom.value) || crop.minScale));
+      const cx = crop.ox + crop.img.width * crop.scale / 2;
+      const cy = crop.oy + crop.img.height * crop.scale / 2;
+      crop.scale = next;
+      crop.ox = cx - crop.img.width * next / 2;
+      crop.oy = cy - crop.img.height * next / 2;
+      cropClamp();
+      applyCrop();
+    });
+  }
+
+  $('#crop-cancel').addEventListener('click', closeCropModal);
+  $('#crop-ok').addEventListener('click', confirmCrop);
+  const cropModal = $('#avatar-crop-modal');
+  if (cropModal) cropModal.addEventListener('click', (e) => { if (e.target === cropModal) closeCropModal(); });
+}
+
+async function confirmCrop() {
+  if (!crop.img) return;
   try {
-    const dataUrl = await avatarService.uploadFromFile(file);
+    const { blob, dataUrl } = await avatarService.exportCropped(crop.img, {
+      view: crop.view, scale: crop.scale, ox: crop.ox, oy: crop.oy
+    });
+    await avatarService.uploadBlob(blob, dataUrl);
     const img = $('#avatar-img');
     if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
+    closeCropModal();
     toast('头像已更新', 'ok');
     emit('avatar:changed', state.session);
   } catch (err) {
@@ -172,10 +272,11 @@ export function initSettingsUI() {
   if (avatarSelect && avatarInput) {
     avatarSelect.addEventListener('click', () => avatarInput.click());
     avatarInput.addEventListener('change', () => {
-      handleAvatarFile(avatarInput.files[0]);
+      openCropModal(avatarInput.files[0]);
       avatarInput.value = '';
     });
   }
+  bindCropEvents();
   const avatarClear = $('#btn-avatar-clear');
   if (avatarClear) avatarClear.addEventListener('click', clearAvatar);
 

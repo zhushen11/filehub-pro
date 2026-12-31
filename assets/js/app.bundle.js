@@ -1448,7 +1448,7 @@ async function removeAvatar(uid) {
 function getAvatarUrl(uid) {
   return avatarUrl(uid);
 }
-function compressAvatar(file) {
+function readImage(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) return reject(new Error("\u8BF7\u9009\u62E9\u56FE\u7247\u6587\u4EF6"));
     const reader = new FileReader();
@@ -1456,29 +1456,39 @@ function compressAvatar(file) {
     reader.onload = (event) => {
       const img = new Image();
       img.onerror = () => reject(new Error("\u56FE\u7247\u89E3\u7801\u5931\u8D25\uFF0C\u8BF7\u66F4\u6362\u56FE\u7247"));
-      img.onload = () => {
-        const size = SUPABASE.avatarSize;
-        const side = Math.min(img.width, img.height);
-        const sx = (img.width - side) / 2;
-        const sy = (img.height - side) / 2;
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        canvas.toBlob((blob) => {
-          if (!blob) return reject(new Error("\u5934\u50CF\u538B\u7F29\u5931\u8D25"));
-          resolve({ blob, dataUrl: canvas.toDataURL("image/webp", 0.85) });
-        }, "image/webp", 0.85);
-      };
+      img.onload = () => resolve(img);
       img.src = event.target.result;
     };
     reader.readAsDataURL(file);
   });
 }
-async function uploadFromFile(file) {
+function exportCropped(img, { view, scale, ox, oy }) {
+  const size = SUPABASE.avatarSize;
+  const iw = img.width, ih = img.height;
+  let sx = -ox / scale;
+  let sy = -oy / scale;
+  let sw = view / scale;
+  let sh = view / scale;
+  sx = Math.min(Math.max(0, sx), Math.max(0, iw - sw));
+  sy = Math.min(Math.max(0, sy), Math.max(0, ih - sh));
+  sw = Math.min(sw, iw - sx);
+  sh = Math.min(sh, ih - sy);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) return reject(new Error("\u5934\u50CF\u538B\u7F29\u5931\u8D25"));
+      resolve({ blob, dataUrl: canvas.toDataURL("image/webp", 0.85) });
+    }, "image/webp", 0.85);
+  });
+}
+async function uploadBlob(blob, dataUrl) {
   const session = state.session;
   if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u8BBE\u7F6E\u5934\u50CF");
-  const { blob, dataUrl } = await compressAvatar(file);
   await uploadAvatar(session.uid, blob);
   return dataUrl;
 }
@@ -2537,15 +2547,114 @@ function renderAvatarPreview() {
   img.onload = () => img.classList.remove("hidden");
   img.src = getAvatarUrl(s.uid);
 }
-async function handleAvatarFile(file) {
-  if (!file) return;
+var crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxScale: 3, dragging: false };
+function cropClamp() {
+  const w = crop.img.width * crop.scale;
+  const h = crop.img.height * crop.scale;
+  crop.ox = w <= crop.view ? (crop.view - w) / 2 : Math.min(0, Math.max(crop.view - w, crop.ox));
+  crop.oy = h <= crop.view ? (crop.view - h) / 2 : Math.min(0, Math.max(crop.view - h, crop.oy));
+}
+function applyCrop() {
+  const img = $("#crop-img");
+  if (!img || !crop.img) return;
+  img.style.width = crop.img.width * crop.scale + "px";
+  img.style.height = crop.img.height * crop.scale + "px";
+  img.style.left = crop.ox + "px";
+  img.style.top = crop.oy + "px";
+  const zoom = $("#crop-zoom");
+  if (zoom) zoom.value = crop.scale;
+  const val = $("#crop-zoom-val");
+  if (val) val.textContent = crop.scale.toFixed(1) + "\xD7";
+}
+function openCropModal(file) {
+  readImage(file).then((img) => {
+    crop.img = img;
+    open("avatar-crop-modal");
+    const stage = $("#crop-stage");
+    crop.view = stage ? stage.clientWidth || 280 : 280;
+    const contain = crop.view / Math.max(img.width, img.height);
+    crop.minScale = contain;
+    crop.maxScale = contain * 3;
+    crop.scale = contain;
+    crop.ox = (crop.view - img.width * crop.scale) / 2;
+    crop.oy = (crop.view - img.height * crop.scale) / 2;
+    const zoom = $("#crop-zoom");
+    if (zoom) {
+      zoom.min = crop.minScale;
+      zoom.max = crop.maxScale;
+    }
+    const cropImg = $("#crop-img");
+    cropImg.src = img.src;
+    applyCrop();
+  }).catch((err) => toast(err.message, "err"));
+}
+function closeCropModal() {
+  close("avatar-crop-modal");
+  crop.img = null;
+}
+function bindCropEvents() {
+  const stage = $("#crop-stage");
+  const img = $("#crop-img");
+  const zoom = $("#crop-zoom");
+  if (!stage || !img) return;
+  let startX = 0, startY = 0, startOx = 0, startOy = 0;
+  stage.addEventListener("pointerdown", (e) => {
+    if (!crop.img) return;
+    crop.dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startOx = crop.ox;
+    startOy = crop.oy;
+    stage.setPointerCapture?.(e.pointerId);
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!crop.dragging) return;
+    crop.ox = startOx + (e.clientX - startX);
+    crop.oy = startOy + (e.clientY - startY);
+    cropClamp();
+    applyCrop();
+  });
+  const endDrag = () => {
+    crop.dragging = false;
+  };
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+  if (zoom) {
+    zoom.addEventListener("input", () => {
+      if (!crop.img) return;
+      const next = Math.min(crop.maxScale, Math.max(crop.minScale, parseFloat(zoom.value) || crop.minScale));
+      const cx = crop.ox + crop.img.width * crop.scale / 2;
+      const cy = crop.oy + crop.img.height * crop.scale / 2;
+      crop.scale = next;
+      crop.ox = cx - crop.img.width * next / 2;
+      crop.oy = cy - crop.img.height * next / 2;
+      cropClamp();
+      applyCrop();
+    });
+  }
+  $("#crop-cancel").addEventListener("click", closeCropModal);
+  $("#crop-ok").addEventListener("click", confirmCrop);
+  const cropModal = $("#avatar-crop-modal");
+  if (cropModal) cropModal.addEventListener("click", (e) => {
+    if (e.target === cropModal) closeCropModal();
+  });
+}
+async function confirmCrop() {
+  if (!crop.img) return;
   try {
-    const dataUrl = await uploadFromFile(file);
+    const { blob, dataUrl } = await exportCropped(crop.img, {
+      view: crop.view,
+      scale: crop.scale,
+      ox: crop.ox,
+      oy: crop.oy
+    });
+    await uploadBlob(blob, dataUrl);
     const img = $("#avatar-img");
     if (img) {
       img.src = dataUrl;
       img.classList.remove("hidden");
     }
+    closeCropModal();
     toast("\u5934\u50CF\u5DF2\u66F4\u65B0", "ok");
     emit("avatar:changed", state.session);
   } catch (err) {
@@ -2630,10 +2739,11 @@ function initSettingsUI() {
   if (avatarSelect && avatarInput) {
     avatarSelect.addEventListener("click", () => avatarInput.click());
     avatarInput.addEventListener("change", () => {
-      handleAvatarFile(avatarInput.files[0]);
+      openCropModal(avatarInput.files[0]);
       avatarInput.value = "";
     });
   }
+  bindCropEvents();
   const avatarClear = $("#btn-avatar-clear");
   if (avatarClear) avatarClear.addEventListener("click", clearAvatar);
   on("settings:changed", () => {
