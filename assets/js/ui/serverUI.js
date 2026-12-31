@@ -59,7 +59,7 @@ function displayName(relPath) {
 }
 
 /* ---------- 列表 ---------- */
-async function refresh() {
+async function refresh(useCachedMap = true) {
   const box = $('#server-list');
   const empty = $('#server-empty');
   const summary = $('#server-summary');
@@ -68,7 +68,7 @@ async function refresh() {
   const bucket = SUPABASE.buckets[key];
   const pfx = prefix();
 
-  dirMap = await loadMap(bucket);
+  if (useCachedMap) dirMap = await loadMap(bucket);
 
   const { data, error } = await db.storage.from(bucket).list(pfx, { limit: 500 });
   if (error) {
@@ -211,12 +211,13 @@ async function createFolder() {
   const map = await loadMap(bucket);
   map[dirRel] = cn;
   await saveMap(bucket, map);
+  dirMap[dirRel] = cn; // 先同步内存映射，避免紧接着的列表读到旧缓存
 
   close('folder-modal');
   $('#sf-cn').value = '';
   $('#sf-en').value = '';
   toast('文件夹「' + cn + '」已创建', 'ok');
-  refresh();
+  refresh(false);
 }
 
 async function handleUpload(fileList) {

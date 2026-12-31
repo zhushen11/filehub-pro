@@ -2692,7 +2692,7 @@ async function saveMap(bucket, map) {
 function displayName(relPath) {
   return dirMap[relPath] || relPath.replace(/\/$/, "");
 }
-async function refresh() {
+async function refresh(useCachedMap = true) {
   const box = $("#server-list");
   const empty = $("#server-empty");
   const summary = $("#server-summary");
@@ -2700,7 +2700,7 @@ async function refresh() {
   const { key, name } = selectedBucket();
   const bucket = SUPABASE2.buckets[key];
   const pfx = prefix();
-  dirMap = await loadMap(bucket);
+  if (useCachedMap) dirMap = await loadMap(bucket);
   const { data, error } = await db.storage.from(bucket).list(pfx, { limit: 500 });
   if (error) {
     toast("\u8BFB\u53D6\u6587\u4EF6\u5939\u5931\u8D25\uFF1A" + error.message, "err");
@@ -2823,11 +2823,12 @@ async function createFolder() {
   const map = await loadMap(bucket);
   map[dirRel] = cn;
   await saveMap(bucket, map);
+  dirMap[dirRel] = cn;
   close("folder-modal");
   $("#sf-cn").value = "";
   $("#sf-en").value = "";
   toast("\u6587\u4EF6\u5939\u300C" + cn + "\u300D\u5DF2\u521B\u5EFA", "ok");
-  refresh();
+  refresh(false);
 }
 async function handleUpload(fileList) {
   const files2 = Array.from(fileList || []);
