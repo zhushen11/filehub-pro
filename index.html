@@ -6,7 +6,7 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>FileHub Pro</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.15">
+<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.16">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
@@ -55,9 +55,9 @@
     document.head.appendChild(retry);
   })();
 </script>
-<link rel="stylesheet" href="assets/css/app.css?v=4.4.15" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/app.css?v=4.4.16" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
-<link rel="stylesheet" href="assets/css/pet.css?v=4.4.15" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/pet.css?v=4.4.16" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
 </head>
 <body>
@@ -266,7 +266,6 @@
           </div>
         </div>
         <div class="flex gap-3 ml-auto">
-          <button id="btn-view-cred" class="btn-ghost text-sm"><i class="fa fa-eye mr-1"></i>查看账号密码</button>
           <button id="btn-pass-open" class="btn-ghost text-sm"><i class="fa fa-key mr-1"></i>修改密码</button>
           <button id="btn-logout" class="btn-ghost text-sm text-red-300 hover:!bg-red-500/20"><i class="fa fa-sign-out mr-1"></i>退出登录</button>
         </div>
@@ -382,7 +381,7 @@
 </main>
 
 <footer class="max-w-7xl mx-auto px-4 pb-8 text-center text-xs text-slate-600">
-  FileHub Pro v4.4.15 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
+  FileHub Pro v4.4.16 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
 </footer>
 
 <!-- ==================== 登录/注册弹窗 ==================== -->
@@ -399,6 +398,9 @@
         <div class="space-y-4">
           <div><label class="text-sm text-slate-400">账号</label><input id="login-user" class="input-dark mt-1.5" placeholder="请输入账号"></div>
           <div><label class="text-sm text-slate-400">密码</label><input id="login-pass" type="password" class="input-dark mt-1.5" placeholder="请输入密码"></div>
+          <div class="flex justify-end -mt-1">
+            <button id="btn-forgot" type="button" class="text-xs text-slate-400 hover:text-indigo-300">忘记密码？</button>
+          </div>
           <div id="login-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
           <button id="btn-login" class="btn-primary w-full !py-3 text-base tracking-widest">登 录</button>
         </div>
@@ -495,24 +497,23 @@
 </div>
 
 <!-- ==================== 查看账号密码弹窗（邮箱验证码验证） ==================== -->
-<div id="cred-modal" class="modal-mask">
+<!-- ==================== 找回密码弹窗（邮箱验证码验证后重置） ==================== -->
+<div id="forgot-modal" class="modal-mask">
   <div class="modal-box fade-in">
-    <h3 class="font-bold text-lg text-white mb-1"><i class="fa fa-eye text-indigo-400 mr-2"></i>查看账号密码</h3>
-    <p class="text-xs text-slate-400 mb-4">为保护账号安全，需先通过绑定邮箱的验证码验证身份</p>
+    <h3 class="font-bold text-lg text-white mb-1"><i class="fa fa-key text-indigo-400 mr-2"></i>找回密码</h3>
+    <p class="text-xs text-slate-400 mb-4">通过注册时绑定的 QQ 邮箱验证码验证身份，验证通过后即可设置新密码</p>
     <div class="space-y-4">
-      <div><label class="text-sm text-slate-400">绑定邮箱</label><div id="cred-email-text" class="input-dark mt-1.5 text-slate-300 truncate">—</div></div>
+      <div><label class="text-sm text-slate-400">注册邮箱（QQ 邮箱）</label><input id="forgot-email" type="email" class="input-dark mt-1.5" placeholder="example@qq.com"></div>
       <div class="flex gap-2 items-end">
-        <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="cred-code" inputmode="numeric" maxlength="6" class="input-dark mt-1.5" placeholder="6 位验证码"></div>
-        <button id="btn-cred-send" class="btn-ghost !py-3 px-4 whitespace-nowrap" type="button">获取验证码</button>
+        <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="forgot-code" inputmode="numeric" maxlength="6" class="input-dark mt-1.5" placeholder="6 位验证码"></div>
+        <button id="btn-forgot-send" class="btn-ghost !py-3 px-4 whitespace-nowrap" type="button">获取验证码</button>
       </div>
-      <div id="cred-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
-      <div id="cred-result" class="hidden space-y-2 p-3 rounded-xl bg-white/5">
-        <div class="flex justify-between text-sm"><span class="text-slate-400">账号</span><span id="cred-account" class="text-slate-100 font-medium"></span></div>
-        <div class="flex justify-between text-sm"><span class="text-slate-400">密码</span><span id="cred-password" class="text-slate-100 font-medium"></span></div>
-      </div>
+      <div><label class="text-sm text-slate-400">新密码（6 位以上，数字和字母）</label><input id="forgot-pass-1" type="password" class="input-dark mt-1.5" placeholder="设置新密码"></div>
+      <div><label class="text-sm text-slate-400">确认新密码</label><input id="forgot-pass-2" type="password" class="input-dark mt-1.5" placeholder="再次输入新密码"></div>
+      <div id="forgot-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
       <div class="flex gap-3 pt-1">
-        <button id="cancel-cred" class="btn-ghost flex-1">关闭</button>
-        <button id="confirm-cred" class="btn-primary flex-1">验证并查看</button>
+        <button id="cancel-forgot" class="btn-ghost flex-1">取消</button>
+        <button id="confirm-forgot" class="btn-primary flex-1">验证并重置</button>
       </div>
     </div>
   </div>
@@ -595,6 +596,6 @@
   })();
 </script>
 <!-- 首屏只加载一个打包产物：45 个模块合成 1 个请求，弱网/Pages 偶发 503 下也不会半路断链 -->
-<script type="module" src="assets/js/app.bundle.js?v=4.4.15"></script>
+<script type="module" src="assets/js/app.bundle.js?v=4.4.16"></script>
 </body>
 </html>

@@ -12,11 +12,8 @@ create table if not exists public.profiles (
   phone         text,
   display_name  text,
   role          text not null default 'user' check (role in ('super', 'admin', 'user')),
-  password_plain text,
   created_at    timestamptz not null default now()
 );
--- 已部署库迁移：补齐凭据列（可重复执行）
-alter table public.profiles add column if not exists password_plain text;
 create index if not exists profiles_role_idx on public.profiles (role);
 
 create table if not exists public.files (
@@ -178,7 +175,7 @@ grant select on public.settings to anon, authenticated;
 grant insert, update, delete on public.settings to authenticated;
 grant select, insert, delete on public.logs     to authenticated;
 grant select, insert, update, delete on public.presence to authenticated;
-grant update (role, display_name, email, phone, password_plain) on public.profiles to authenticated;
+grant update (role, display_name, email, phone) on public.profiles to authenticated;
 
 -- ---------- 10. 注册函数（普通用户，触发器建档） ----------
 create or replace function public.fh_register(p_name text, p_password text, p_email text)

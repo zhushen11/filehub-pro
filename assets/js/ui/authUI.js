@@ -5,7 +5,7 @@
    这里只管表单交互与提示，"登录后跳哪"由 app.js 订阅 auth:* 处理。
    ============================================================ */
 
-import { $, $$, escapeHtml } from '../utils.js';
+import { $, escapeHtml } from '../utils.js';
 import { open, close, showError, hideError } from './modal.js';
 import { toast } from './toast.js';
 import * as authService from '../services/authService.js';
@@ -126,6 +126,50 @@ async function submitRegister() {
   }
 }
 
+/* ---------------- 找回密码：邮箱验证码验证后重置新密码 ---------------- */
+function openResetModal() {
+  ['forgot-email', 'forgot-code', 'forgot-pass-1', 'forgot-pass-2'].forEach((id) => ($(`#${id}`).value = ''));
+  hideError('forgot-err');
+  open('forgot-modal');
+}
+
+async function sendResetCode() {
+  hideError('forgot-err');
+  const button = $('#btn-forgot-send');
+  const email = $('#forgot-email').value.trim();
+  if (!email) return showError('forgot-err', '请先填写注册邮箱');
+  button.disabled = true;
+  try {
+    await authService.sendEmailCode(email, true);
+    startCooldown('email', button);
+    toast('验证码已发到邮箱，留意垃圾邮件', 'ok');
+  } catch (err) {
+    button.disabled = false;
+    showError('forgot-err', err.message);
+  }
+}
+
+async function submitReset() {
+  hideError('forgot-err');
+  const email = $('#forgot-email').value.trim();
+  const code = $('#forgot-code').value.trim();
+  const next = $('#forgot-pass-1').value;
+  const confirm = $('#forgot-pass-2').value;
+  const button = $('#confirm-forgot');
+
+  button.disabled = true;
+  try {
+    await authService.resetPasswordByEmail(email, code, next, confirm);
+    close('forgot-modal');
+    close('auth-modal');
+    toast('密码已重置，请用新密码登录', 'ok');
+  } catch (err) {
+    showError('forgot-err', err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* ---------------- 修改密码 ---------------- */
 async function submitPasswordChange() {
   hideError('pass-err');
@@ -157,6 +201,11 @@ export function initAuthUI() {
   $('#btn-reg').addEventListener('click', submitRegister);
   $('#btn-reg-email-send').addEventListener('click', sendRegEmailCode);
 
+  $('#btn-forgot').addEventListener('click', openResetModal);
+  $('#btn-forgot-send').addEventListener('click', sendResetCode);
+  $('#confirm-forgot').addEventListener('click', submitReset);
+  $('#cancel-forgot').addEventListener('click', () => close('forgot-modal'));
+
   $('#login-pass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitLogin();
   });
@@ -165,6 +214,9 @@ export function initAuthUI() {
   });
   $('#reg-pass2').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitRegister();
+  });
+  $('#forgot-pass-2').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitReset();
   });
 
   $('#btn-pass-open').addEventListener('click', () => {

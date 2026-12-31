@@ -198,7 +198,7 @@ async function boot() {
   initServerUI();
   initIconCarousel();
   mountPet();
-  bindDismissals(['auth-modal', 'add-user-modal', 'reset-modal', 'pass-modal', 'preview-modal', 'folder-modal']);
+  bindDismissals(['auth-modal', 'add-user-modal', 'reset-modal', 'forgot-modal', 'pass-modal', 'preview-modal', 'folder-modal']);
   bindAppEvents();
 
   restoreSession();

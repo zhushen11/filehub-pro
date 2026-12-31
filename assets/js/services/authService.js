@@ -173,7 +173,7 @@ export async function loginWithEmailCode(email, code) {
   return adopt(sbSession, 'email');
 }
 
-/** 设置页查看凭据：用本人绑定邮箱验证码验证身份并同步会话（不暴露为登录入口） */
+/** 用本人绑定邮箱验证码验证身份并同步会话（找回密码用） */
 export async function verifyOwnEmail(email, code) {
   const value = String(email || '').trim();
   const token = String(code || '').trim();
@@ -182,7 +182,18 @@ export async function verifyOwnEmail(email, code) {
   return adopt(sbSession, 'email');
 }
 
-/** 注册：QQ 邮箱验证码首次验证即自动建号，设置密码、写入昵称与凭据后自动登录 */
+/** 找回密码：邮箱验证码验证通过后直接重置为新密码（不保留原密码） */
+export async function resetPasswordByEmail(email, code, next, confirm) {
+  const value = String(email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) throw new Error('请输入注册时的邮箱地址');
+  if (!is.password(next)) throw new Error('新密码 6 位以上，只能用数字和字母');
+  if (next !== confirm) throw new Error('两次输入的新密码不一致');
+  await verifyOwnEmail(value, code);
+  await supabaseAuth.updatePassword(next);
+  emit('auth:password-changed');
+}
+
+/** 注册：QQ 邮箱验证码首次验证即自动建号，设置密码、写入昵称后自动登录 */
 export async function registerWithEmailCode(email, code, nickname, password) {
   const value = String(email || '').trim();
   const token = String(code || '').trim();
@@ -201,8 +212,6 @@ export async function registerWithEmailCode(email, code, nickname, password) {
     /* 昵称写进元数据 + profiles 档案，避免建档时退回邮箱前缀 */
     await supabaseAuth.updateUserMetadata({ user_name: nick }).catch(() => {});
     await profileRepo.updateOwnDisplayName(user.id, nick);
-    /* 保存一份本站凭据，供本人邮箱验证后查看原密码 */
-    await profileRepo.saveOwnCredential(user.id, pass);
   }
   return adopt(sbSession, 'email');
 }
@@ -284,8 +293,6 @@ export async function changePassword(oldPassword, newPassword, confirm) {
     await supabaseAuth.signInPassword(session.email, oldPassword);
   }
   await supabaseAuth.updatePassword(newPassword);
-  /* 同步本站凭据，保证本人查看密码时拿到最新值 */
-  await profileRepo.saveOwnCredential(session.uid, newPassword);
   emit('auth:password-changed');
 }
 
