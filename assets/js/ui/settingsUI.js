@@ -81,8 +81,8 @@ const crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxSca
 function cropClamp() {
   const w = crop.img.width * crop.scale;
   const h = crop.img.height * crop.scale;
-  crop.ox = Math.min(0, Math.max(crop.view - w, crop.ox));
-  crop.oy = Math.min(0, Math.max(crop.view - h, crop.oy));
+  crop.ox = w <= crop.view ? (crop.view - w) / 2 : Math.min(0, Math.max(crop.view - w, crop.ox));
+  crop.oy = h <= crop.view ? (crop.view - h) / 2 : Math.min(0, Math.max(crop.view - h, crop.oy));
 }
 
 function applyCrop() {
@@ -104,10 +104,11 @@ function openCropModal(file) {
     modal.open('avatar-crop-modal');
     const stage = $('#crop-stage');
     crop.view = stage ? stage.clientWidth || 280 : 280;
-    // cover 铺满方形框（不留白边），允许在铺满基础上放大查看细节
+    // 范围：contain（全图可见、可缩小）～ cover×3（放大看局部）；初始铺满不留白
+    const contain = crop.view / Math.max(img.width, img.height);
     const cover = crop.view / Math.min(img.width, img.height);
-    crop.minScale = cover;
-    crop.maxScale = cover * 2.5;
+    crop.minScale = contain;
+    crop.maxScale = cover * 3;
     crop.scale = cover;
     crop.ox = (crop.view - img.width * crop.scale) / 2;
     crop.oy = (crop.view - img.height * crop.scale) / 2;
@@ -150,20 +151,29 @@ function bindCropEvents() {
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
 
-  // 缩放（以图片中心为锚点）
+  // 以图片中心为锚点缩放到指定倍率
+  const applyScale = (next) => {
+    if (!crop.img) return;
+    next = Math.min(crop.maxScale, Math.max(crop.minScale, next));
+    const cx = crop.ox + crop.img.width * crop.scale / 2;
+    const cy = crop.oy + crop.img.height * crop.scale / 2;
+    crop.scale = next;
+    crop.ox = cx - crop.img.width * next / 2;
+    crop.oy = cy - crop.img.height * next / 2;
+    cropClamp();
+    applyCrop();
+  };
+
+  // 缩放（滑块 + ＋/− 按钮，input/change 双兼容移动端）
   if (zoom) {
-    zoom.addEventListener('input', () => {
-      if (!crop.img) return;
-      const next = Math.min(crop.maxScale, Math.max(crop.minScale, parseFloat(zoom.value) || crop.minScale));
-      const cx = crop.ox + crop.img.width * crop.scale / 2;
-      const cy = crop.oy + crop.img.height * crop.scale / 2;
-      crop.scale = next;
-      crop.ox = cx - crop.img.width * next / 2;
-      crop.oy = cy - crop.img.height * next / 2;
-      cropClamp();
-      applyCrop();
-    });
+    const onZoom = () => applyScale(parseFloat(zoom.value) || crop.minScale);
+    zoom.addEventListener('input', onZoom);
+    zoom.addEventListener('change', onZoom);
   }
+  const zoomIn = $('#crop-zoom-in');
+  const zoomOut = $('#crop-zoom-out');
+  if (zoomIn) zoomIn.addEventListener('click', () => applyScale(crop.scale + 0.1));
+  if (zoomOut) zoomOut.addEventListener('click', () => applyScale(crop.scale - 0.1));
 
   $('#crop-cancel').addEventListener('click', closeCropModal);
   $('#crop-ok').addEventListener('click', confirmCrop);
