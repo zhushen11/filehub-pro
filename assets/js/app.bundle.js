@@ -67,6 +67,8 @@ var LIMITS = {
   // 仪表盘按 1GB 估算占用
   logBuffer: 120,
   // 前端日志环形缓冲
+  logRetentionMs: 30 * 60 * 1e3,
+  // 日志只保留最近 30 分钟（后端触发器同步淘汰）
   chatLimit: 10,
   // 聊天只保留最新 10 条（后端触发器同步淘汰）
   presenceTtlMs: 2 * 60 * 1e3
@@ -86,8 +88,8 @@ var TIMING = {
   iconRotate: 6e4,
   // 图标轮换
   iconRefresh: 5 * 60 * 1e3,
-  logPurge: 60 * 60 * 1e3,
-  // 实时日志自动清理：每小时一次
+  logPurge: 30 * 60 * 1e3,
+  // 实时日志自动清理：每半小时一次
   requestTimeout: 8e3
 };
 var STORAGE_KEYS = {
@@ -1320,9 +1322,16 @@ async function pull() {
   try {
     const rows2 = await recent(60);
     if (!rows2.length) return;
+    const cutoff = Date.now() - LIMITS.logRetentionMs;
+    const fresh = rows2.filter((r) => !r.created_at || new Date(r.created_at).getTime() >= cutoff);
+    if (!fresh.length) {
+      setLogs([]);
+      dedupe.clear();
+      return;
+    }
     dedupe.clear();
     setLogs(
-      rows2.map((r) => ({
+      fresh.map((r) => ({
         t: (r.created_at || "").slice(11, 19),
         msg: (r.username ? `[${r.username}] ` : "") + r.msg,
         type: r.type || "info"

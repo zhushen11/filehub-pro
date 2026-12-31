@@ -448,6 +448,20 @@ create trigger trim_messages
 after insert on public.messages
 for each row execute function public.fh_trim_messages();
 
+-- 日志自动淘汰：每次新日志写入后，删除超过 30 分钟的旧日志（security definer，绕过 RLS 做清理，不依赖前端页面开着）
+create or replace function public.fh_trim_logs()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.logs where created_at < now() - interval '30 minutes';
+  return null;
+end
+$$;
+
+drop trigger if exists trim_logs on public.logs;
+create trigger trim_logs
+after insert on public.logs
+for each row execute function public.fh_trim_logs();
+
 -- 加入 Realtime 发布（其他客户端的新消息实时推送到聊天窗）
 alter publication supabase_realtime add table public.messages;
 

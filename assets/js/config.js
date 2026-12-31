@@ -68,6 +68,7 @@ export const LIMITS = {
   textPreviewChars: 50000,              // 文本预览截断字符数
   storageQuota: 1024 * 1024 * 1024,     // 仪表盘按 1GB 估算占用
   logBuffer: 120,                       // 前端日志环形缓冲
+  logRetentionMs: 30 * 60 * 1000,       // 日志只保留最近 30 分钟（后端触发器同步淘汰）
   chatLimit: 10,                        // 聊天只保留最新 10 条（后端触发器同步淘汰）
   presenceTtlMs: 2 * 60 * 1000          // 在线判定窗口
 };
@@ -81,7 +82,7 @@ export const TIMING = {
   presence: 30000,    // 在线心跳
   iconRotate: 60000,  // 图标轮换
   iconRefresh: 5 * 60 * 1000,
-  logPurge: 60 * 60 * 1000,      // 实时日志自动清理：每小时一次
+  logPurge: 30 * 60 * 1000,      // 实时日志自动清理：每半小时一次
   requestTimeout: 8000
 };
 

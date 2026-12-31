@@ -79,9 +79,18 @@ export async function pull() {
   try {
     const rows = await logRepo.recent(60);
     if (!rows.length) return;
+    /* 双保险：后端触发器淘汰旧日志之外，前端拉取时再按 30 分钟窗口过滤一次，
+       避免后端尚未清理的旧记录回到界面上 */
+    const cutoff = Date.now() - LIMITS.logRetentionMs;
+    const fresh = rows.filter((r) => !r.created_at || new Date(r.created_at).getTime() >= cutoff);
+    if (!fresh.length) {
+      setLogs([]);
+      dedupe.clear();
+      return;
+    }
     dedupe.clear();
     setLogs(
-      rows.map((r) => ({
+      fresh.map((r) => ({
         t: (r.created_at || '').slice(11, 19),
         msg: (r.username ? `[${r.username}] ` : '') + r.msg,
         type: r.type || 'info'
