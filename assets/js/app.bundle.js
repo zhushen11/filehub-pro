@@ -1441,8 +1441,11 @@ async function uploadAvatar(uid, blob) {
   countRequest();
   await removeAvatar(uid).catch(() => {
   });
-  const { error } = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: false, contentType: "image/webp" });
-  if (error) throw new Error("\u5934\u50CF\u4E0A\u4F20\u5931\u8D25\uFF1A" + error.message);
+  let res = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: false, contentType: "image/webp" });
+  if (res.error && /409|duplicate|already exists|conflict|unique/i.test(res.error.message)) {
+    res = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: true, contentType: "image/webp" });
+  }
+  if (res.error) throw new Error("\u5934\u50CF\u4E0A\u4F20\u5931\u8D25\uFF1A" + res.error.message);
 }
 async function removeAvatar(uid) {
   if (!uid) return;

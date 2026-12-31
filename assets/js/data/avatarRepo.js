@@ -21,14 +21,20 @@ export function avatarUrl(uid) {
   return `${SUPABASE.url}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(avatarPath(uid))}`;
 }
 
-/** 上传新头像：先删除该用户旧头像对象（不存在则忽略），再写入新 webp Blob */
+/** 上传新头像：先删除该用户旧头像对象（不存在/无权限则忽略），再写入新 webp Blob；
+ *  若旧对象未删净导致同名冲突，回退覆盖上传，保证头像一定更新成功、不留旧图 */
 export async function uploadAvatar(uid, blob) {
   countRequest();
   await removeAvatar(uid).catch(() => {});
-  const { error } = await db.storage
+  let res = await db.storage
     .from(BUCKET)
     .upload(avatarPath(uid), blob, { upsert: false, contentType: 'image/webp' });
-  if (error) throw new Error('头像上传失败：' + error.message);
+  if (res.error && /409|duplicate|already exists|conflict|unique/i.test(res.error.message)) {
+    res = await db.storage
+      .from(BUCKET)
+      .upload(avatarPath(uid), blob, { upsert: true, contentType: 'image/webp' });
+  }
+  if (res.error) throw new Error('头像上传失败：' + res.error.message);
 }
 
 /** 删除头像（恢复默认首字头像）；对象不存在时忽略 */
