@@ -91,7 +91,7 @@ export async function pull() {
     dedupe.clear();
     setLogs(
       fresh.map((r) => ({
-        t: (r.created_at || '').slice(11, 19),
+        t: r.created_at ? new Date(r.created_at).toLocaleTimeString() : nowClock(),
         msg: (r.username ? `[${r.username}] ` : '') + r.msg,
         type: r.type || 'info'
       }))
@@ -138,6 +138,6 @@ export async function clearAll() {
   await logRepo.purge();
   setLogs([]);
   dedupe.clear();
-  /* 写一条审计日志，让其他端知道被清空过 */
-  await addAs(state.session.username, '已手动清空全部实时日志', 'sys');
+  /* 写一条审计日志，署名用身份而非账号名，让其他端知道被清空过 */
+  await addAs('管理员', '已手动清空全部实时日志', 'sys');
 }

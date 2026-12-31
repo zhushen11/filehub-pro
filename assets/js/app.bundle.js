@@ -1334,7 +1334,7 @@ async function pull() {
     dedupe.clear();
     setLogs(
       fresh.map((r) => ({
-        t: (r.created_at || "").slice(11, 19),
+        t: r.created_at ? new Date(r.created_at).toLocaleTimeString() : nowClock(),
         msg: (r.username ? `[${r.username}] ` : "") + r.msg,
         type: r.type || "info"
       }))
@@ -1372,7 +1372,7 @@ async function clearAll() {
   await purge();
   setLogs([]);
   dedupe.clear();
-  await addAs(state.session.username, "\u5DF2\u624B\u52A8\u6E05\u7A7A\u5168\u90E8\u5B9E\u65F6\u65E5\u5FD7", "sys");
+  await addAs("\u7BA1\u7406\u5458", "\u5DF2\u624B\u52A8\u6E05\u7A7A\u5168\u90E8\u5B9E\u65F6\u65E5\u5FD7", "sys");
 }
 
 // assets/js/data/presenceRepo.js
