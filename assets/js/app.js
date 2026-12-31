@@ -149,6 +149,7 @@ function startTimers() {
 function bindAppEvents() {
   on('session:changed', () => {
     renderNav();
+    renderChatView();
     settingsService.applyBackground();
   });
 
@@ -161,15 +162,18 @@ function bindAppEvents() {
 
   on('auth:login', () => {
     navigate('dashboard');
+    renderNav();
     sync();
   });
 
   on('auth:register', () => {
     navigate('dashboard');
+    renderNav();
     sync();
   });
 
   on('auth:logout', () => {
+    renderNav();
     toast('已退出登录', 'info');
     navigate('files');
   });

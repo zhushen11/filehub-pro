@@ -18,18 +18,20 @@ function toggle(id, visible) {
   if (el) el.classList.toggle('hidden', !visible);
 }
 
-/** 顶部头像：有自定义头像显示图片，否则首字 */
+/** 顶部头像：有自定义头像显示图片，否则首字；未登录/无 uid 时清空图片残留 */
 function renderTopAvatar(session) {
   const textEl = $('#topbar-avatar-text');
   const imgEl = $('#topbar-avatar-img');
   if (!imgEl || !textEl) return;
-  textEl.textContent = (session.username || '?').slice(0, 1).toUpperCase();
-  const url = avatarService.getAvatarUrl(session.uid);
+  const url = avatarService.getAvatarUrl(session && session.uid);
   if (!url) {
     imgEl.classList.add('hidden');
+    imgEl.removeAttribute('src');
+    textEl.textContent = '?';
     textEl.classList.remove('hidden');
     return;
   }
+  textEl.textContent = (session.username || '?').slice(0, 1).toUpperCase();
   imgEl.onerror = () => { imgEl.classList.add('hidden'); textEl.classList.remove('hidden'); };
   imgEl.onload = () => { imgEl.classList.remove('hidden'); textEl.classList.add('hidden'); };
   imgEl.src = url;
@@ -50,9 +52,7 @@ export function renderNav() {
   toggle('user-area-guest', !logged);
   toggle('user-area-login', logged);
 
-  if (logged) {
-    renderTopAvatar(session);
-  }
+  renderTopAvatar(session);
 
   renderCustomNavs();
 }

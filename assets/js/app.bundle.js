@@ -604,6 +604,7 @@ async function adopt(sbSession, method) {
     createdAt: profile?.created_at || ""
   };
   persist(session);
+  state.avatarCache = { uid: "", dataUrl: "" };
   emit("auth:login", session);
   return session;
 }
@@ -1516,13 +1517,15 @@ function renderTopAvatar(session) {
   const textEl = $("#topbar-avatar-text");
   const imgEl = $("#topbar-avatar-img");
   if (!imgEl || !textEl) return;
-  textEl.textContent = (session.username || "?").slice(0, 1).toUpperCase();
-  const url = getAvatarUrl(session.uid);
+  const url = getAvatarUrl(session && session.uid);
   if (!url) {
     imgEl.classList.add("hidden");
+    imgEl.removeAttribute("src");
+    textEl.textContent = "?";
     textEl.classList.remove("hidden");
     return;
   }
+  textEl.textContent = (session.username || "?").slice(0, 1).toUpperCase();
   imgEl.onerror = () => {
     imgEl.classList.add("hidden");
     textEl.classList.remove("hidden");
@@ -1546,9 +1549,7 @@ function renderNav() {
   toggle("nav-server", isSuper(session));
   toggle("user-area-guest", !logged);
   toggle("user-area-login", logged);
-  if (logged) {
-    renderTopAvatar(session);
-  }
+  renderTopAvatar(session);
   renderCustomNavs();
 }
 function renderCustomNavs() {
@@ -2529,7 +2530,17 @@ function renderAccount() {
   const roleEl = $("#settings-role");
   const textEl = $("#settings-avatar-text");
   const imgEl = $("#settings-avatar-img");
-  if (!s?.uid) return;
+  if (!s?.uid) {
+    if (imgEl) {
+      imgEl.classList.add("hidden");
+      imgEl.removeAttribute("src");
+    }
+    if (textEl) {
+      textEl.textContent = "?";
+      textEl.classList.remove("hidden");
+    }
+    return;
+  }
   if (nameEl) nameEl.textContent = s.username || "";
   if (roleEl) {
     roleEl.textContent = roleShort(s.role);
@@ -2540,6 +2551,7 @@ function renderAccount() {
     const url = getAvatarUrl(s.uid);
     if (!url) {
       imgEl.classList.add("hidden");
+      imgEl.removeAttribute("src");
       textEl && textEl.classList.remove("hidden");
       return;
     }
@@ -2561,6 +2573,7 @@ function renderAvatarPreview() {
   if (!img || !fb) return;
   if (!s?.uid) {
     img.classList.add("hidden");
+    img.removeAttribute("src");
     fb.classList.remove("hidden");
     fb.textContent = "?";
     return;
@@ -2569,6 +2582,7 @@ function renderAvatarPreview() {
   const url = getAvatarUrl(s.uid);
   if (!url) {
     img.classList.add("hidden");
+    img.removeAttribute("src");
     fb.classList.remove("hidden");
     return;
   }
@@ -4117,6 +4131,7 @@ function startTimers() {
 function bindAppEvents() {
   on("session:changed", () => {
     renderNav();
+    renderChatView();
     applyBackground();
   });
   on("settings:changed", renderNav);
@@ -4126,13 +4141,16 @@ function bindAppEvents() {
   });
   on("auth:login", () => {
     navigate("dashboard");
+    renderNav();
     sync();
   });
   on("auth:register", () => {
     navigate("dashboard");
+    renderNav();
     sync();
   });
   on("auth:logout", () => {
+    renderNav();
     toast("\u5DF2\u9000\u51FA\u767B\u5F55", "info");
     navigate("files");
   });

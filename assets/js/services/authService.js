@@ -80,6 +80,7 @@ async function adopt(sbSession, method) {
     createdAt: profile?.created_at || ''
   };
   persist(session);
+  state.avatarCache = { uid: '', dataUrl: '' };
   emit('auth:login', session);
   return session;
 }

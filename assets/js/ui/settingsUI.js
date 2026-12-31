@@ -37,7 +37,11 @@ function renderAccount() {
   const roleEl = $('#settings-role');
   const textEl = $('#settings-avatar-text');
   const imgEl = $('#settings-avatar-img');
-  if (!s?.uid) return;
+  if (!s?.uid) {
+    if (imgEl) { imgEl.classList.add('hidden'); imgEl.removeAttribute('src'); }
+    if (textEl) { textEl.textContent = '?'; textEl.classList.remove('hidden'); }
+    return;
+  }
   if (nameEl) nameEl.textContent = s.username || '';
   if (roleEl) {
     roleEl.textContent = roleShort(s.role);
@@ -48,7 +52,7 @@ function renderAccount() {
   if (textEl) textEl.textContent = (s.username || '?').slice(0, 1).toUpperCase();
   if (imgEl) {
     const url = avatarService.getAvatarUrl(s.uid);
-    if (!url) { imgEl.classList.add('hidden'); textEl && textEl.classList.remove('hidden'); return; }
+    if (!url) { imgEl.classList.add('hidden'); imgEl.removeAttribute('src'); textEl && textEl.classList.remove('hidden'); return; }
     imgEl.onerror = () => { imgEl.classList.add('hidden'); textEl && textEl.classList.remove('hidden'); };
     imgEl.onload = () => { imgEl.classList.remove('hidden'); textEl && textEl.classList.add('hidden'); };
     imgEl.src = url;
@@ -63,13 +67,14 @@ function renderAvatarPreview() {
   if (!img || !fb) return;
   if (!s?.uid) {
     img.classList.add('hidden');
+    img.removeAttribute('src');
     fb.classList.remove('hidden');
     fb.textContent = '?';
     return;
   }
   fb.textContent = (s.username || '?').slice(0, 1).toUpperCase();
   const url = avatarService.getAvatarUrl(s.uid);
-  if (!url) { img.classList.add('hidden'); fb.classList.remove('hidden'); return; }
+  if (!url) { img.classList.add('hidden'); img.removeAttribute('src'); fb.classList.remove('hidden'); return; }
   img.onerror = () => { img.classList.add('hidden'); fb.classList.remove('hidden'); };
   img.onload = () => { img.classList.remove('hidden'); fb.classList.add('hidden'); };
   img.src = url;
