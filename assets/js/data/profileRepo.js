@@ -118,3 +118,37 @@ export async function resetPassword(uid, password) {
 export async function removeUser(uid) {
   return rpc('fh_admin_delete_user', { p_uid: uid }, '删除账号');
 }
+
+/* ---------- 注册前查重（security definer RPC，anon 可调，仅返回布尔） ---------- */
+async function callExists(fn, args, label) {
+  try {
+    const { data, error } = await db.rpc(fn, args);
+    if (error) {
+      const msg = String(error.message || '');
+      /* 函数还没部署（老项目）：不阻断，返回 false 交由后续校验兜底 */
+      if (/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) return false;
+      throw new Error(`${label}失败：${msg}`);
+    }
+    return data === true;
+  } catch (err) {
+    const code = err?.cause?.code || '';
+    if (code === '42P01' || /does not exist|schema cache/i.test(err.message)) return false;
+    throw err;
+  }
+}
+
+/** 邮箱是否已注册 */
+export async function emailExists(email) {
+  return callExists('fh_email_exists', { p_email: String(email || '').trim().toLowerCase() }, '校验邮箱');
+}
+
+/** 昵称是否已被占用 */
+export async function nameExists(name) {
+  return callExists('fh_name_exists', { p_name: String(name || '').trim() }, '校验昵称');
+}
+
+/** 注册可用性：返回 { email, name } 哪个已被占用 */
+export async function registrationTaken(email, name) {
+  const [emailTaken, nameTaken] = await Promise.all([emailExists(email), nameExists(name)]);
+  return { email: emailTaken, name: nameTaken };
+}

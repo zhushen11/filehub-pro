@@ -85,6 +85,7 @@ async function sendRegEmailCode() {
 
   button.disabled = true;
   try {
+    await authService.checkRegisterEmail(email);
     await authService.sendEmailCode(email, true);
     startCooldown('email', button);
     toast('验证码已发到 QQ 邮箱，留意垃圾邮件', 'ok');

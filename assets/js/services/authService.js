@@ -164,6 +164,12 @@ export async function sendEmailCode(email, requireQq = false) {
   return value;
 }
 
+/** 注册发码前：邮箱已注册则拒绝（避免给老账号发码、进入顶替流程） */
+export async function checkRegisterEmail(email) {
+  const value = String(email || '').trim();
+  if (await profileRepo.emailExists(value)) throw new Error('该邮箱已注册，请直接登录');
+}
+
 export async function loginWithEmailCode(email, code) {
   const value = String(email || '').trim();
   const token = String(code || '').trim();
@@ -204,9 +210,20 @@ export async function registerWithEmailCode(email, code, nickname, password) {
   if (!is.password(pass)) throw new Error('密码 6 位以上，只能用数字和字母');
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`请输入 ${AUTH.otpLength} 位数字验证码`);
 
+  /* 注册前查重：邮箱或昵称已存在则拒绝，避免顶替已有账号 */
+  const taken = await profileRepo.registrationTaken(value, nick);
+  if (taken.email) throw new Error('该邮箱已注册，请直接登录');
+  if (taken.name) throw new Error('这个昵称已被占用，换一个吧');
+
   const sbSession = await supabaseAuth.verifyEmailOtp(value, token);
   const user = sbSession?.user;
   if (user) {
+    /* 兜底：若验证码对应的是已存在的老账号（已有档案），不覆盖其密码/昵称，退出并拒绝 */
+    const existing = await profileRepo.findByAuthId(user.id);
+    if (existing) {
+      await supabaseAuth.signOut().catch(() => {});
+      throw new Error('该邮箱已注册，请直接登录');
+    }
     /* 给新账号设置 Supabase 密码，使后续可走账号密码登录 */
     await supabaseAuth.updatePassword(pass).catch(() => {});
     /* 昵称写进元数据 + profiles 档案，避免建档时退回邮箱前缀 */

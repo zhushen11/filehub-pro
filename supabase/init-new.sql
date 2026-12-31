@@ -214,6 +214,17 @@ begin
 end;
 $$;
 
+-- 注册前查重：邮箱 / 昵称是否已存在（anon 可调，仅返回布尔），防止重复注册顶替已有账号
+create or replace function public.fh_email_exists(p_email text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from auth.users where lower(coalesce(email, '')) = lower(coalesce(p_email, '')));
+$$;
+
+create or replace function public.fh_name_exists(p_name text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where display_name = trim(coalesce(p_name, '')));
+$$;
+
 -- ---------- 11. 管理 RPC ----------
 create or replace function public.fh_admin_create_user(p_name text, p_password text, p_email text default null)
 returns uuid
@@ -304,6 +315,8 @@ revoke all on function public.fh_admin_create_user(text, text, text) from anon, 
 revoke all on function public.fh_admin_set_password(uuid, text)  from anon, public;
 revoke all on function public.fh_admin_delete_user(uuid)         from anon, public;
 grant execute on function public.fh_register(text, text, text) to anon, authenticated;
+grant execute on function public.fh_email_exists(text) to anon, authenticated;
+grant execute on function public.fh_name_exists(text) to anon, authenticated;
 grant execute on function public.fh_admin_create_user(text, text, text) to authenticated;
 grant execute on function public.fh_admin_set_password(uuid, text)  to authenticated;
 grant execute on function public.fh_admin_delete_user(uuid)         to authenticated;

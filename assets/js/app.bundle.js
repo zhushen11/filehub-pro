@@ -552,6 +552,31 @@ async function resetPassword(uid, password) {
 async function removeUser(uid) {
   return rpc("fh_admin_delete_user", { p_uid: uid }, "\u5220\u9664\u8D26\u53F7");
 }
+async function callExists(fn, args, label) {
+  try {
+    const { data, error } = await db.rpc(fn, args);
+    if (error) {
+      const msg = String(error.message || "");
+      if (/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) return false;
+      throw new Error(`${label}\u5931\u8D25\uFF1A${msg}`);
+    }
+    return data === true;
+  } catch (err) {
+    const code = err?.cause?.code || "";
+    if (code === "42P01" || /does not exist|schema cache/i.test(err.message)) return false;
+    throw err;
+  }
+}
+async function emailExists(email) {
+  return callExists("fh_email_exists", { p_email: String(email || "").trim().toLowerCase() }, "\u6821\u9A8C\u90AE\u7BB1");
+}
+async function nameExists(name) {
+  return callExists("fh_name_exists", { p_name: String(name || "").trim() }, "\u6821\u9A8C\u6635\u79F0");
+}
+async function registrationTaken(email, name) {
+  const [emailTaken, nameTaken] = await Promise.all([emailExists(email), nameExists(name)]);
+  return { email: emailTaken, name: nameTaken };
+}
 
 // assets/js/services/authService.js
 var KEY = STORAGE_KEYS.session;
@@ -624,6 +649,10 @@ async function sendEmailCode(email, requireQq = false) {
   await sendEmailOtp(value);
   return value;
 }
+async function checkRegisterEmail(email) {
+  const value = String(email || "").trim();
+  if (await emailExists(value)) throw new Error("\u8BE5\u90AE\u7BB1\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55");
+}
 async function verifyOwnEmail(email, code) {
   const value = String(email || "").trim();
   const token = String(code || "").trim();
@@ -649,9 +678,18 @@ async function registerWithEmailCode(email, code, nickname, password) {
   if (!/@qq\.com$/i.test(value)) throw new Error("\u6CE8\u518C\u8BF7\u4F7F\u7528 QQ \u90AE\u7BB1\uFF08\u540E\u7F00 @qq.com\uFF09");
   if (!is.password(pass)) throw new Error("\u5BC6\u7801 6 \u4F4D\u4EE5\u4E0A\uFF0C\u53EA\u80FD\u7528\u6570\u5B57\u548C\u5B57\u6BCD");
   if (!new RegExp(`^\\d{${AUTH.otpLength}}$`).test(token)) throw new Error(`\u8BF7\u8F93\u5165 ${AUTH.otpLength} \u4F4D\u6570\u5B57\u9A8C\u8BC1\u7801`);
+  const taken = await registrationTaken(value, nick);
+  if (taken.email) throw new Error("\u8BE5\u90AE\u7BB1\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55");
+  if (taken.name) throw new Error("\u8FD9\u4E2A\u6635\u79F0\u5DF2\u88AB\u5360\u7528\uFF0C\u6362\u4E00\u4E2A\u5427");
   const sbSession = await verifyEmailOtp(value, token);
   const user = sbSession?.user;
   if (user) {
+    const existing = await findByAuthId(user.id);
+    if (existing) {
+      await signOut().catch(() => {
+      });
+      throw new Error("\u8BE5\u90AE\u7BB1\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55");
+    }
     await updatePassword(pass).catch(() => {
     });
     await updateUserMetadata({ user_name: nick }).catch(() => {
@@ -1745,6 +1783,7 @@ async function sendRegEmailCode() {
   if (!email) return showError("reg-err", "\u8BF7\u5148\u586B\u5199 QQ \u90AE\u7BB1");
   button.disabled = true;
   try {
+    await checkRegisterEmail(email);
     await sendEmailCode(email, true);
     startCooldown("email", button);
     toast("\u9A8C\u8BC1\u7801\u5DF2\u53D1\u5230 QQ \u90AE\u7BB1\uFF0C\u7559\u610F\u5783\u573E\u90AE\u4EF6", "ok");
