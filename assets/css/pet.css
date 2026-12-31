@@ -19,7 +19,8 @@
 }
 
 #pet-root.is-hidden .pet-body,
-#pet-root.is-hidden .pet-bubble {
+#pet-root.is-hidden .pet-bubble,
+#pet-root.is-hidden .pet-gear {
   display: none;
 }
 
@@ -39,7 +40,7 @@
   pointer-events: auto;
   touch-action: none;
   filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.35));
-  animation: petFloat 3.8s ease-in-out infinite;
+  animation: petFloat 4.8s ease-in-out infinite;
   transform: rotate(var(--pet-tilt));
   transition: transform 0.18s ease-out, filter 0.3s;
 }
@@ -104,7 +105,7 @@
 
 /* ---------------- 情绪 / 状态动效 ---------------- */
 #pet-root[data-mood='happy'] .pet-body {
-  animation: petHop 0.6s ease-out 1, petFloat 3.8s ease-in-out 0.6s infinite;
+  animation: petHop 0.6s ease-out 1, petFloat 4.8s ease-in-out 0.6s infinite;
 }
 
 #pet-root[data-mode='alert'] .pet-body {
@@ -125,9 +126,14 @@
   animation: petPoke 0.32s ease-out 1;
 }
 
+/* 待机：呼吸起伏 + 轻微左右摇摆 + 中段一次快速眯眼（单图近似眨眼） */
 @keyframes petFloat {
-  0%, 100% { transform: translateY(0) rotate(var(--pet-tilt)) scale(1, 1); }
-  50% { transform: translateY(-8px) rotate(var(--pet-tilt)) scale(1.015, 0.995); }
+  0%, 100% { transform: translateY(0) rotate(calc(var(--pet-tilt) + 0deg)) scale(1, 1); }
+  22% { transform: translateY(-7px) rotate(calc(var(--pet-tilt) - 1.6deg)) scale(1.012, 0.992); }
+  46% { transform: translateY(0) rotate(calc(var(--pet-tilt) + 0deg)) scale(1, 1); }
+  52% { transform: translateY(0) rotate(calc(var(--pet-tilt) + 0deg)) scale(1.005, 0.965); }
+  58% { transform: translateY(0) rotate(calc(var(--pet-tilt) + 0deg)) scale(1, 1); }
+  78% { transform: translateY(-7px) rotate(calc(var(--pet-tilt) + 1.6deg)) scale(1.012, 0.992); }
 }
 
 @keyframes petSleep {
@@ -214,6 +220,35 @@
 .pet-bubble-link.is-ghost:hover {
   background: rgba(148, 163, 184, 0.32);
   color: #fff;
+}
+
+/* ---------------- 常驻设置按钮 ---------------- */
+.pet-gear {
+  position: absolute;
+  top: 2px;
+  left: -6px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(129, 140, 248, 0.5);
+  background: rgba(15, 23, 42, 0.9);
+  color: #a5b4fc;
+  font-size: 15px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+.pet-gear:hover {
+  color: #fff;
+  border-color: #6366f1;
+}
+
+.pet-gear:active {
+  transform: scale(0.92);
 }
 
 /* ---------------- 召回按钮 ---------------- */

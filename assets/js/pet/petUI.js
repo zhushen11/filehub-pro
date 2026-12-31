@@ -352,6 +352,7 @@ export function mountPet() {
       <span class="pet-badge"></span>
       <img class="pet-img" alt="" draggable="false">
     </button>
+    <button class="pet-gear" data-pet="panel" type="button" title="助手面板" aria-label="打开助手面板"><i class="fa fa-cog"></i></button>
     <button class="pet-paw" id="pet-paw" type="button" title="召回桌宠"><i class="fa fa-paw"></i></button>
     <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
 

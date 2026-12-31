@@ -3727,6 +3727,7 @@ function mountPet() {
       <span class="pet-badge"></span>
       <img class="pet-img" alt="" draggable="false">
     </button>
+    <button class="pet-gear" data-pet="panel" type="button" title="\u52A9\u624B\u9762\u677F" aria-label="\u6253\u5F00\u52A9\u624B\u9762\u677F"><i class="fa fa-cog"></i></button>
     <button class="pet-paw" id="pet-paw" type="button" title="\u53EC\u56DE\u684C\u5BA0"><i class="fa fa-paw"></i></button>
     <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
   petEl = $("#pet-body");
