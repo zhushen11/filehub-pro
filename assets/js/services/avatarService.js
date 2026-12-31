@@ -10,12 +10,19 @@ import { SUPABASE } from '../config.js';
 import { state } from '../core/store.js';
 
 /** 头像公网地址（uid 为空返回空串）；刚上传的新图优先用内存缓存，避免同路径读到旧缓存 */
+function versionStamp(uid) {
+  try { return localStorage.getItem('fh-avatar-ver:' + uid) || ''; } catch { return ''; }
+}
+
 export function getAvatarUrl(uid) {
   if (!uid) return '';
   if (state.avatarCache && state.avatarCache.uid === uid && state.avatarCache.dataUrl) {
     return state.avatarCache.dataUrl;
   }
-  return avatarRepo.avatarUrl(uid);
+  const base = avatarRepo.avatarUrl(uid);
+  // 同路径覆盖后 CDN 仍可能缓存旧 body，拼版本戳改变缓存键，确保刷新后取到最新对象
+  const v = versionStamp(uid) || state.avatarBust;
+  return base + (base.includes('?') ? '&' : '?') + 'v=' + v;
 }
 
 /** 读取图片文件为 HTMLImageElement（Promise） */
@@ -74,6 +81,7 @@ export async function uploadBlob(blob, dataUrl) {
   const session = state.session;
   if (!session?.uid) throw new Error('请先登录后再设置头像');
   await avatarRepo.uploadAvatar(session.uid, blob);
+  try { localStorage.setItem('fh-avatar-ver:' + session.uid, String(Date.now())); } catch {}
   state.avatarCache = { uid: session.uid, dataUrl };
   return dataUrl;
 }
@@ -83,5 +91,6 @@ export async function removeCurrent() {
   const session = state.session;
   if (!session?.uid) throw new Error('请先登录');
   await avatarRepo.removeAvatar(session.uid);
+  try { localStorage.removeItem('fh-avatar-ver:' + session.uid); } catch {}
   state.avatarCache = { uid: '', dataUrl: '' };
 }

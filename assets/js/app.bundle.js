@@ -283,6 +283,8 @@ var state = {
   session: null,
   /* 刚上传的头像缓存 {uid, dataUrl}，避免同路径 URL 被缓存读到旧图 */
   avatarCache: { uid: "", dataUrl: "" },
+  /* 会话级头像破缓存戳；持久版本戳缺失时兜底使用 */
+  avatarBust: Date.now(),
   /* 数据快照 */
   users: [],
   files: [],
@@ -1449,12 +1451,21 @@ async function removeAvatar(uid) {
 }
 
 // assets/js/services/avatarService.js
+function versionStamp(uid) {
+  try {
+    return localStorage.getItem("fh-avatar-ver:" + uid) || "";
+  } catch {
+    return "";
+  }
+}
 function getAvatarUrl(uid) {
   if (!uid) return "";
   if (state.avatarCache && state.avatarCache.uid === uid && state.avatarCache.dataUrl) {
     return state.avatarCache.dataUrl;
   }
-  return avatarUrl(uid);
+  const base = avatarUrl(uid);
+  const v = versionStamp(uid) || state.avatarBust;
+  return base + (base.includes("?") ? "&" : "?") + "v=" + v;
 }
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -1497,6 +1508,10 @@ async function uploadBlob(blob, dataUrl) {
   const session = state.session;
   if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u8BBE\u7F6E\u5934\u50CF");
   await uploadAvatar(session.uid, blob);
+  try {
+    localStorage.setItem("fh-avatar-ver:" + session.uid, String(Date.now()));
+  } catch {
+  }
   state.avatarCache = { uid: session.uid, dataUrl };
   return dataUrl;
 }
@@ -1504,6 +1519,10 @@ async function removeCurrent() {
   const session = state.session;
   if (!session?.uid) throw new Error("\u8BF7\u5148\u767B\u5F55");
   await removeAvatar(session.uid);
+  try {
+    localStorage.removeItem("fh-avatar-ver:" + session.uid);
+  } catch {
+  }
   state.avatarCache = { uid: "", dataUrl: "" };
 }
 

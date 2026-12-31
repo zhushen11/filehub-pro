@@ -24,6 +24,8 @@ export const state = {
   session: null,
   /* 刚上传的头像缓存 {uid, dataUrl}，避免同路径 URL 被缓存读到旧图 */
   avatarCache: { uid: '', dataUrl: '' },
+  /* 会话级头像破缓存戳；持久版本戳缺失时兜底使用 */
+  avatarBust: Date.now(),
   /* 数据快照 */
   users: [],
   files: [],
