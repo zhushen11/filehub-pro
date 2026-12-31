@@ -49,7 +49,7 @@ function canDelete(row) {
 function render() {
   const box = $('#chat-messages');
   if (!box) return;
-  const list = chatService.listMessages();
+  const list = chatService.listMessages().filter((r) => String(r.content || '').trim().length > 0);
 
   if (!list.length) {
     box.innerHTML = '<div class="chat-empty"><i class="fa fa-comments-o mb-2 block text-2xl opacity-50"></i>还没有消息，来说第一句吧</div>';

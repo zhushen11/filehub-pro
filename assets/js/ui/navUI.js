@@ -9,7 +9,7 @@ import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
 import { isLoggedIn, isSuper, isAdmin, roleShort } from '../services/permission.js';
 import * as avatarService from '../services/avatarService.js';
-import { NAV_PRESET, ROLE } from '../config.js';
+import { NAV_PRESET } from '../config.js';
 
 let lastCustomSignature = '';
 
@@ -42,8 +42,7 @@ export function renderNav() {
   toggle('nav-privacy', logged);
   toggle('nav-settings', logged);
   toggle('nav-admin-files', isAdmin(session));
-  /* 聊天：普通用户与超管可见，管理员不可见 */
-  toggle('nav-chat', logged && session.role !== ROLE.ADMIN);
+  toggle('nav-chat', logged);
   toggle('nav-users', isAdmin(session));
   toggle('nav-navs', isAdmin(session));
   toggle('nav-server', isSuper(session));

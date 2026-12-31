@@ -765,7 +765,7 @@ function canAccessView(view, session) {
     case "admin":
       return isAdmin(session);
     case "chat":
-      return isLoggedIn(session) && session.role !== ROLE.ADMIN;
+      return isLoggedIn(session);
     case "users":
     case "navs":
       return isAdmin(session);
@@ -1500,7 +1500,7 @@ function renderNav() {
   toggle("nav-privacy", logged);
   toggle("nav-settings", logged);
   toggle("nav-admin-files", isAdmin(session));
-  toggle("nav-chat", logged && session.role !== ROLE.ADMIN);
+  toggle("nav-chat", logged);
   toggle("nav-users", isAdmin(session));
   toggle("nav-navs", isAdmin(session));
   toggle("nav-server", isSuper(session));
@@ -2658,12 +2658,15 @@ function trimLocal() {
 function listMessages() {
   return messages;
 }
+function isValid(row) {
+  return !!row && String(row.content || "").trim().length > 0;
+}
 function onChange(fn) {
   listeners2.add(fn);
   return () => listeners2.delete(fn);
 }
 async function pull2() {
-  messages = await recent2(LIMITS.chatLimit);
+  messages = (await recent2(LIMITS.chatLimit)).filter(isValid);
   emitChange();
   return messages;
 }
@@ -2688,7 +2691,7 @@ async function send(text) {
   emitChange();
 }
 function handleIncoming(row) {
-  if (!row) return;
+  if (!isValid(row)) return;
   const mine = state.session && row.sender_id === state.session.uid;
   if (mine) {
     const idx = messages.findIndex(
@@ -2747,7 +2750,7 @@ function canDelete(row) {
 function render() {
   const box = $("#chat-messages");
   if (!box) return;
-  const list4 = listMessages();
+  const list4 = listMessages().filter((r) => String(r.content || "").trim().length > 0);
   if (!list4.length) {
     box.innerHTML = '<div class="chat-empty"><i class="fa fa-comments-o mb-2 block text-2xl opacity-50"></i>\u8FD8\u6CA1\u6709\u6D88\u606F\uFF0C\u6765\u8BF4\u7B2C\u4E00\u53E5\u5427</div>';
     return;

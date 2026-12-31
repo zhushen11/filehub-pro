@@ -115,8 +115,8 @@ export function canAccessView(view, session) {
       /* 文件管理后台：管理员与超管可见，普通用户隐藏 */
       return isAdmin(session);
     case 'chat':
-      /* 聊天：普通用户与超管可见，管理员不可见 */
-      return isLoggedIn(session) && session.role !== ROLE.ADMIN;
+      /* 聊天：登录用户（含管理员）可见 */
+      return isLoggedIn(session);
     case 'users':
     case 'navs':
       return isAdmin(session);

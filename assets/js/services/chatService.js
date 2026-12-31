@@ -29,6 +29,11 @@ export function listMessages() {
   return messages;
 }
 
+/** 过滤掉内容为空的脏行（实时回填/异常 payload 可能带空行） */
+function isValid(row) {
+  return !!row && String(row.content || '').trim().length > 0;
+}
+
 export function onChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -36,7 +41,7 @@ export function onChange(fn) {
 
 /** 拉取历史消息 */
 export async function pull() {
-  messages = await messageRepo.recent(LIMITS.chatLimit);
+  messages = (await messageRepo.recent(LIMITS.chatLimit)).filter(isValid);
   emitChange();
   return messages;
 }
@@ -68,7 +73,7 @@ export async function send(text) {
 
 /** 合并实时推送来的新消息 */
 function handleIncoming(row) {
-  if (!row) return;
+  if (!isValid(row)) return;
   const mine = state.session && row.sender_id === state.session.uid;
   if (mine) {
     const idx = messages.findIndex(
