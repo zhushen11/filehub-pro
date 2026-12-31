@@ -3072,8 +3072,10 @@ function parentPrefix() {
   parts.pop();
   return parts.length ? parts.join("/") + "/" : "";
 }
-function bucketUrl(bucket, path) {
-  return `${SUPABASE2.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
+function bucketUrl(bucket, path, obj) {
+  const base = `${SUPABASE2.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
+  const stamp = obj?.updated_at || obj?.metadata?.lastModified || obj?.metadata?.eTag || "";
+  return stamp ? `${base}?v=${encodeURIComponent(stamp)}` : base;
 }
 async function loadMap(bucket) {
   const { data, error } = await db.storage.from(bucket).download(MAP_FILE);
@@ -3142,7 +3144,7 @@ async function refresh(useCachedMap = true) {
     const size = isDir ? "" : formatSize(o.metadata?.size || 0);
     const icon = isDir ? "fa-folder" : "fa-file-o";
     const clickable = isDir ? "cursor-pointer" : "";
-    const actions = isDir ? `<button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del-dir="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>` : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel)}" target="_blank" rel="noopener">\u67E5\u770B</a>
+    const actions = isDir ? `<button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del-dir="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>` : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel, o)}" target="_blank" rel="noopener">\u67E5\u770B</a>
            <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`;
     return `<div class="flex items-center gap-3 px-5 py-3">
         <i class="fa ${icon} ${isDir ? "text-amber-400" : "text-slate-400"}"></i>

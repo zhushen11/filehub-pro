@@ -44,8 +44,11 @@ function parentPrefix() {
   return parts.length ? parts.join('/') + '/' : '';
 }
 
-function bucketUrl(bucket, path) {
-  return `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
+function bucketUrl(bucket, path, obj) {
+  const base = `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
+  // 同路径覆盖后 CDN 仍可能缓存旧 body，用对象更新时间/ETag 做破缓存戳，避免查看时读到旧图
+  const stamp = obj?.updated_at || obj?.metadata?.lastModified || obj?.metadata?.eTag || '';
+  return stamp ? `${base}?v=${encodeURIComponent(stamp)}` : base;
 }
 
 /* ---------- 中文 <-> 英文 映射 ---------- */
@@ -131,7 +134,7 @@ async function refresh(useCachedMap = true) {
       const clickable = isDir ? 'cursor-pointer' : '';
       const actions = isDir
         ? `<button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del-dir="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`
-        : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel)}" target="_blank" rel="noopener">查看</a>
+        : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel, o)}" target="_blank" rel="noopener">查看</a>
            <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`;
       return `<div class="flex items-center gap-3 px-5 py-3">
         <i class="fa ${icon} ${isDir ? 'text-amber-400' : 'text-slate-400'}"></i>
