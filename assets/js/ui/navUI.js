@@ -24,7 +24,7 @@ export function renderNav() {
   toggle('nav-dashboard', logged);
   toggle('nav-privacy', logged);
   toggle('nav-settings', logged);
-  toggle('nav-admin-files', logged);
+  toggle('nav-admin-files', isAdmin(session));
   /* 聊天：普通用户与超管可见，管理员不可见 */
   toggle('nav-chat', logged && session.role !== ROLE.ADMIN);
   toggle('nav-users', isAdmin(session));

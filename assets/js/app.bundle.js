@@ -8,7 +8,7 @@ var SUPABASE = {
   url: "https://cwkkcmtxxcecrehhhqax.supabase.co",
   // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/init-new.sql）
   key: "sb_publishable_aNIugzG6ex1wg_MAmmTxkA_F8ND0S_A",
-  tables: { users: "users", files: "files", settings: "settings", logs: "logs", presence: "presence", profiles: "profiles" },
+  tables: { users: "users", files: "files", settings: "settings", logs: "logs", presence: "presence", profiles: "profiles", messages: "messages" },
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: "yftop", doc: "yftxt", icons: "xttop", pet: "jbotai" },
   iconFolder: "pics",
@@ -63,6 +63,8 @@ var LIMITS = {
   // 仪表盘按 1GB 估算占用
   logBuffer: 120,
   // 前端日志环形缓冲
+  chatLimit: 10,
+  // 聊天只保留最新 10 条（后端触发器同步淘汰）
   presenceTtlMs: 2 * 60 * 1e3
   // 在线判定窗口
 };
@@ -756,8 +758,9 @@ function canAccessView(view, session) {
     case "dashboard":
     case "privacy":
     case "settings":
-    case "admin":
       return isLoggedIn(session);
+    case "admin":
+      return isAdmin(session);
     case "chat":
       return isLoggedIn(session) && session.role !== ROLE.ADMIN;
     case "users":
@@ -1411,7 +1414,7 @@ function renderNav() {
   toggle("nav-dashboard", logged);
   toggle("nav-privacy", logged);
   toggle("nav-settings", logged);
-  toggle("nav-admin-files", logged);
+  toggle("nav-admin-files", isAdmin(session));
   toggle("nav-chat", logged && session.role !== ROLE.ADMIN);
   toggle("nav-users", isAdmin(session));
   toggle("nav-navs", isAdmin(session));
@@ -2471,54 +2474,195 @@ function initSettingsUI() {
   });
 }
 
+// assets/js/data/messageRepo.js
+var TABLE5 = T.messages;
+async function recent2(limit = 10) {
+  countRequest();
+  const { data, error } = await db.from(TABLE5).select("id, sender, sender_id, content, created_at").order("created_at", { ascending: false }).limit(limit);
+  if (error) {
+    console.warn("[messageRepo] \u6D88\u606F\u8BFB\u53D6\u5931\u8D25:", error.message);
+    return [];
+  }
+  return (data || []).reverse();
+}
+async function insert2({ sender, senderId, content }) {
+  countRequest();
+  const { error } = await db.from(TABLE5).insert({ sender, sender_id: senderId, content });
+  if (error) throw new Error("\u6D88\u606F\u53D1\u9001\u5931\u8D25\uFF1A" + error.message);
+}
+async function remove(id) {
+  countRequest();
+  const { error } = await db.from(TABLE5).delete().eq("id", id);
+  if (error) throw new Error("\u5220\u9664\u6D88\u606F\u5931\u8D25\uFF1A" + error.message);
+}
+function subscribe2(onInsert) {
+  const channel = db.channel("messages-realtime").on(
+    "postgres_changes",
+    { event: "INSERT", schema: "public", table: TABLE5 },
+    (payload) => onInsert(payload.new)
+  ).subscribe();
+  return () => db.removeChannel(channel);
+}
+
+// assets/js/services/chatService.js
+var messages = [];
+var unsubscribe2 = null;
+var listeners2 = /* @__PURE__ */ new Set();
+function emitChange() {
+  listeners2.forEach((fn) => fn(messages));
+}
+function trimLocal() {
+  if (messages.length > LIMITS.chatLimit) {
+    messages.splice(0, messages.length - LIMITS.chatLimit);
+  }
+}
+function listMessages() {
+  return messages;
+}
+function onChange(fn) {
+  listeners2.add(fn);
+  return () => listeners2.delete(fn);
+}
+async function pull2() {
+  messages = await recent2(LIMITS.chatLimit);
+  emitChange();
+  return messages;
+}
+async function send(text) {
+  const session = state.session;
+  if (!session) throw new Error("\u8BF7\u5148\u767B\u5F55\u540E\u518D\u53D1\u8A00");
+  const content = String(text || "").trim();
+  if (!content) return;
+  await insert2({
+    sender: session.username,
+    senderId: session.uid,
+    content
+  });
+  messages.push({
+    id: null,
+    sender: session.username,
+    sender_id: session.uid,
+    content,
+    created_at: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  trimLocal();
+  emitChange();
+}
+function handleIncoming(row) {
+  if (!row) return;
+  const mine = state.session && row.sender_id === state.session.uid;
+  if (mine) {
+    const idx = messages.findIndex(
+      (m) => m.content === row.content && m.sender === row.sender
+    );
+    if (idx >= 0) {
+      messages[idx] = row;
+      emitChange();
+      return;
+    }
+  }
+  messages.push(row);
+  trimLocal();
+  emitChange();
+}
+function subscribe3() {
+  if (unsubscribe2) return unsubscribe2;
+  unsubscribe2 = subscribe2(handleIncoming);
+  return unsubscribe2;
+}
+async function removeMessage(id) {
+  await remove(id);
+  messages = messages.filter((m) => m.id !== id);
+  emitChange();
+}
+
 // assets/js/ui/chatUI.js
-var messages = [
-  { from: "system", text: "\u6B22\u8FCE\u6765\u5230\u804A\u5929\u7A97\u53E3\uFF0C\u6D88\u606F\u540C\u6B65\u529F\u80FD\u63A5\u5165\u4E2D\u3002", time: formatClock() }
-];
-function renderChat() {
+var AVATAR_COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316"];
+function colorOf(name) {
+  let h = 0;
+  for (const c of String(name || "")) h = h * 31 + c.charCodeAt(0) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+function clock(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toTimeString().slice(0, 5);
+}
+function isMine(row) {
+  const s = state.session;
+  if (!s) return false;
+  return row.sender_id === s.uid || row.sender === s.username;
+}
+function render() {
   const box = $("#chat-messages");
   if (!box) return;
-  box.innerHTML = messages.map((m) => {
-    const mine = m.from === "me";
-    const align = mine ? "justify-end" : "justify-start";
-    const bubble = mine ? "bg-indigo-500/80 text-white" : "bg-white/10 text-slate-200";
-    return `<div class="flex ${align}">
-        <div class="max-w-[70%] ${bubble} rounded-2xl px-4 py-2.5">
-          <div class="text-[10px] opacity-70 mb-0.5">${escapeHtml(mine ? state.session?.username || "\u6211" : "\u7CFB\u7EDF")} \xB7 ${escapeHtml(m.time)}</div>
-          <div class="text-sm whitespace-pre-wrap break-words">${escapeHtml(m.text)}</div>
+  const list4 = listMessages();
+  if (!list4.length) {
+    box.innerHTML = '<div class="chat-empty"><i class="fa fa-comments-o mb-2 block text-2xl opacity-50"></i>\u8FD8\u6CA1\u6709\u6D88\u606F\uFF0C\u6765\u8BF4\u7B2C\u4E00\u53E5\u5427</div>';
+    return;
+  }
+  box.innerHTML = list4.map((row) => {
+    const mine = isMine(row);
+    const canDelete = mine || isAdmin(state.session);
+    const name = row.sender || "\u533F\u540D";
+    const avatar = escapeHtml(name.slice(0, 1).toUpperCase());
+    const color = colorOf(name);
+    const del = canDelete && row.id ? `<button class="chat-del" data-del="${escapeHtml(row.id)}"><i class="fa fa-trash-o"></i> \u5220\u9664</button>` : "";
+    return `<div class="chat-row${mine ? " mine" : ""}">
+        <div class="chat-avatar" style="background:${color}">${avatar}</div>
+        <div class="chat-main">
+          <div class="chat-meta"><span>${escapeHtml(name)}</span><span>${escapeHtml(clock(row.created_at))}</span></div>
+          <div class="chat-bubble">${escapeHtml(row.content)}</div>
+          ${del}
         </div>
       </div>`;
   }).join("");
+  box.querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await removeMessage(btn.dataset.del);
+        toast("\u6D88\u606F\u5DF2\u5220\u9664", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+  });
   box.scrollTop = box.scrollHeight;
 }
-function sendMessage() {
+async function send2() {
   const input = $("#chat-input");
   if (!input) return;
-  const text = input.value.trim();
-  if (!text) return;
-  messages.push({ from: "me", text, time: formatClock() });
-  input.value = "";
-  renderChat();
-  toast("\u804A\u5929\u8BB0\u5F55\u63A5\u53E3\u63A5\u5165\u4E2D\uFF0C\u6D88\u606F\u4EC5\u4FDD\u5B58\u5728\u672C\u673A", "info");
+  const text = input.value;
+  if (!text.trim()) return;
+  try {
+    await send(text);
+    input.value = "";
+  } catch (err) {
+    toast(err.message, "err");
+  }
 }
 function initChatUI() {
   const sendBtn = $("#btn-chat-send");
   const input = $("#chat-input");
-  if (sendBtn) sendBtn.addEventListener("click", sendMessage);
-  if (input) {
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") sendMessage();
-    });
-  }
-  renderChat();
+  if (sendBtn) sendBtn.addEventListener("click", send2);
+  if (input) input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") send2();
+  });
+  onChange(render);
+  subscribe3();
+  pull2().then(render).catch(() => render());
 }
 function renderChatView() {
-  renderChat();
+  pull2().then(render).catch(() => render());
 }
 
 // assets/js/ui/serverUI.js
 var SUPABASE2 = SUPABASE;
+var MAP_FILE = ".folder-map.json";
+var HIDDEN = [".keep", MAP_FILE];
 var items = [];
+var dirMap = {};
 function selectedBucket() {
   const sel = $("#server-bucket");
   const key = sel?.value || SUPABASE.serverBuckets[0].key;
@@ -2532,6 +2676,22 @@ function prefix() {
 function bucketUrl(bucket, path) {
   return `${SUPABASE2.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
 }
+async function loadMap(bucket) {
+  const { data, error } = await db.storage.from(bucket).download(MAP_FILE);
+  if (error || !data) return {};
+  try {
+    return JSON.parse(await data.text()) || {};
+  } catch {
+    return {};
+  }
+}
+async function saveMap(bucket, map) {
+  const body = new Blob([JSON.stringify(map, null, 2)], { type: "application/json" });
+  await db.storage.from(bucket).upload(MAP_FILE, body, { upsert: true });
+}
+function displayName(relPath) {
+  return dirMap[relPath] || relPath.replace(/\/$/, "");
+}
 async function refresh() {
   const box = $("#server-list");
   const empty = $("#server-empty");
@@ -2540,16 +2700,18 @@ async function refresh() {
   const { key, name } = selectedBucket();
   const bucket = SUPABASE2.buckets[key];
   const pfx = prefix();
+  dirMap = await loadMap(bucket);
   const { data, error } = await db.storage.from(bucket).list(pfx, { limit: 500 });
   if (error) {
     toast("\u8BFB\u53D6\u6587\u4EF6\u5939\u5931\u8D25\uFF1A" + error.message, "err");
     return;
   }
-  items = data || [];
-  const files2 = items.filter((o) => !o.name.endsWith("/"));
-  const dirs = items.filter((o) => o.name.endsWith("/"));
+  items = (data || []).filter((o) => !HIDDEN.includes(o.name));
+  const isDirItem = (o) => o.metadata == null || o.id == null;
+  const files2 = items.filter((o) => !isDirItem(o));
+  const dirs = items.filter((o) => isDirItem(o));
   if (summary) {
-    summary.textContent = `${name} \xB7 ${files2.length} \u4E2A\u6587\u4EF6${dirs.length ? ` \xB7 ${dirs.length} \u4E2A\u76EE\u5F55` : ""}`;
+    summary.textContent = `${name} \xB7 ${files2.length} \u4E2A\u6587\u4EF6${dirs.length ? ` \xB7 ${dirs.length} \u4E2A\u6587\u4EF6\u5939` : ""}`;
   }
   if (!items.length) {
     box.innerHTML = "";
@@ -2558,28 +2720,39 @@ async function refresh() {
   }
   empty?.classList.add("hidden");
   box.innerHTML = items.map((o) => {
-    const isDir = o.name.endsWith("/");
-    const full = pfx + o.name;
+    const isDir = o.metadata == null || o.id == null;
+    const rel = isDir ? pfx + o.name + "/" : pfx + o.name;
+    const label = escapeHtml(displayName(rel));
     const size = isDir ? "" : formatSize(o.metadata?.size || 0);
     const icon = isDir ? "fa-folder" : "fa-file-o";
+    const clickable = isDir ? "cursor-pointer" : "";
+    const actions = isDir ? `<button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del-dir="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>` : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel)}" target="_blank" rel="noopener">\u67E5\u770B</a>
+           <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`;
     return `<div class="flex items-center gap-3 px-5 py-3">
         <i class="fa ${icon} ${isDir ? "text-amber-400" : "text-slate-400"}"></i>
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-slate-200 truncate">${escapeHtml(o.name)}</div>
-          <div class="text-[11px] text-slate-500">${escapeHtml(full)}${size ? ` \xB7 ${size}` : ""}</div>
+        <div class="flex-1 min-w-0 ${clickable}" ${isDir ? `data-dir="${escapeHtml(rel)}"` : ""}>
+          <div class="text-sm text-slate-200 truncate">${label}</div>
+          <div class="text-[11px] text-slate-500 truncate">${escapeHtml(rel)}${size ? ` \xB7 ${size}` : ""}${isDir ? " \xB7 \u70B9\u51FB\u8FDB\u5165" : ""}</div>
         </div>
-        ${isDir ? "" : `
-          <a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, full)}" target="_blank" rel="noopener">\u67E5\u770B</a>
-          <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(full)}"><i class="fa fa-trash"></i></button>`}
+        ${actions}
       </div>`;
   }).join("");
+  box.querySelectorAll("[data-dir]").forEach((el) => {
+    el.addEventListener("click", () => {
+      $("#server-prefix").value = el.dataset.dir;
+      refresh();
+    });
+  });
   box.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", () => removeObject2(btn.dataset.del));
+  });
+  box.querySelectorAll("[data-del-dir]").forEach((btn) => {
+    btn.addEventListener("click", () => removeDir(btn.dataset.delDir));
   });
 }
 async function removeObject2(fullPath) {
   if (!fullPath) return;
-  if (!confirm("\u786E\u5B9A\u5220\u9664\u300C" + fullPath + "\u300D\u5417\uFF1F")) return;
+  if (!confirm("\u786E\u5B9A\u5220\u9664\u300C" + displayName(fullPath) + "\u300D\u5417\uFF1F")) return;
   const bucket = SUPABASE2.buckets[selectedBucket().key];
   const { error } = await db.storage.from(bucket).remove([fullPath]);
   if (error) {
@@ -2587,6 +2760,73 @@ async function removeObject2(fullPath) {
     return;
   }
   toast("\u5DF2\u5220\u9664", "ok");
+  refresh();
+}
+async function collectDir(bucket, dirRel) {
+  const { data } = await db.storage.from(bucket).list(dirRel, { limit: 500 });
+  let out = [];
+  for (const o of data || []) {
+    const isDir = o.metadata == null || o.id == null;
+    const full = isDir ? dirRel + o.name + "/" : dirRel + o.name;
+    if (isDir) out = out.concat(await collectDir(bucket, full));
+    else out.push(full);
+  }
+  return out;
+}
+async function removeDir(dirRel) {
+  if (!dirRel) return;
+  if (!confirm("\u786E\u5B9A\u5220\u9664\u6574\u4E2A\u6587\u4EF6\u5939\u300C" + displayName(dirRel) + "\u300D\u53CA\u5176\u5168\u90E8\u5185\u5BB9\u5417\uFF1F")) return;
+  const bucket = SUPABASE2.buckets[selectedBucket().key];
+  const all = await collectDir(bucket, dirRel);
+  if (all.length) {
+    const { error } = await db.storage.from(bucket).remove(all);
+    if (error) {
+      toast("\u5220\u9664\u5931\u8D25\uFF1A" + error.message, "err");
+      return;
+    }
+  }
+  const map = await loadMap(bucket);
+  Object.keys(map).forEach((k) => {
+    if (k === dirRel || k.startsWith(dirRel)) delete map[k];
+  });
+  await saveMap(bucket, map);
+  toast("\u6587\u4EF6\u5939\u5DF2\u5220\u9664", "ok");
+  refresh();
+}
+function showErr(msg) {
+  const el = $("#sf-err");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+function clearErr() {
+  const el = $("#sf-err");
+  if (el) {
+    el.textContent = "";
+    el.classList.add("hidden");
+  }
+}
+async function createFolder() {
+  const cn = ($("#sf-cn").value || "").trim();
+  let en = ($("#sf-en").value || "").trim().toLowerCase();
+  clearErr();
+  if (!cn) return showErr("\u8BF7\u586B\u5199\u4E2D\u6587\u663E\u793A\u540D");
+  if (en && !/^[a-z0-9_-][a-z0-9_-]*$/.test(en)) {
+    return showErr("\u82F1\u6587\u6807\u8BC6\u4EC5\u9650\u82F1\u6587\u5C0F\u5199\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u6216\u6A2A\u7EBF");
+  }
+  if (!en) en = "folder_" + Math.random().toString(36).slice(2, 8);
+  const bucket = SUPABASE2.buckets[selectedBucket().key];
+  const dirRel = prefix() + en + "/";
+  const keep = new Blob([""], { type: "text/plain" });
+  const { error: ue } = await db.storage.from(bucket).upload(dirRel + ".keep", keep, { upsert: true });
+  if (ue) return showErr("\u521B\u5EFA\u5931\u8D25\uFF1A" + ue.message);
+  const map = await loadMap(bucket);
+  map[dirRel] = cn;
+  await saveMap(bucket, map);
+  close("folder-modal");
+  $("#sf-cn").value = "";
+  $("#sf-en").value = "";
+  toast("\u6587\u4EF6\u5939\u300C" + cn + "\u300D\u5DF2\u521B\u5EFA", "ok");
   refresh();
 }
 async function handleUpload(fileList) {
@@ -2615,6 +2855,15 @@ function initServerUI() {
   }
   const refreshBtn = $("#btn-server-refresh");
   if (refreshBtn) refreshBtn.addEventListener("click", refresh);
+  const folderBtn = $("#btn-server-folder");
+  if (folderBtn) folderBtn.addEventListener("click", () => {
+    clearErr();
+    open("folder-modal");
+  });
+  const cancelSf = $("#cancel-sf");
+  if (cancelSf) cancelSf.addEventListener("click", () => close("folder-modal"));
+  const confirmSf = $("#confirm-sf");
+  if (confirmSf) confirmSf.addEventListener("click", createFolder);
   const uploadBtn = $("#btn-server-upload");
   const fileInput = $("#server-file");
   if (uploadBtn && fileInput) {
@@ -2716,7 +2965,7 @@ function createPetEngine(options = {}) {
     alertHoldMs: 1400,
     ...options
   };
-  const listeners2 = /* @__PURE__ */ new Set();
+  const listeners3 = /* @__PURE__ */ new Set();
   const state2 = {
     mode: PET_MODE.IDLE,
     mood: PET_MOOD.CALM,
@@ -2728,7 +2977,7 @@ function createPetEngine(options = {}) {
   let speechTimer = null;
   let modeTimer = null;
   function emit2(type, payload) {
-    listeners2.forEach((fn) => {
+    listeners3.forEach((fn) => {
       try {
         fn({ type, state: state2, payload });
       } catch (err) {
@@ -2807,12 +3056,12 @@ function createPetEngine(options = {}) {
     }
   }
   function on2(fn) {
-    listeners2.add(fn);
-    return () => listeners2.delete(fn);
+    listeners3.add(fn);
+    return () => listeners3.delete(fn);
   }
   function destroy() {
     clearTimers();
-    listeners2.clear();
+    listeners3.clear();
   }
   return { state: state2, on: on2, say, poke, alert, wake, dragStart, dragEnd, tick, destroy, config: cfg };
 }
@@ -3483,7 +3732,7 @@ async function boot() {
   initServerUI();
   initIconCarousel();
   mountPet();
-  bindDismissals(["auth-modal", "add-user-modal", "reset-modal", "pass-modal", "preview-modal"]);
+  bindDismissals(["auth-modal", "add-user-modal", "reset-modal", "pass-modal", "preview-modal", "folder-modal"]);
   bindAppEvents();
   restoreSession();
   const oauthError = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("error_description") || new URLSearchParams(window.location.search).get("error_description");

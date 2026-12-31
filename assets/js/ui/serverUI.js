@@ -2,17 +2,24 @@
    ui/serverUI.js · 服务器文件夹（超管专属）
    ------------------------------------------------------------
    把每个存储桶当作一个“文件夹”，可在指定目录前缀下
-   上传 / 查看 / 删除对象。仅超级管理员进入此视图（路由门禁）。
+   新建子文件夹 / 上传 / 查看 / 删除对象。仅超级管理员可用。
+
+   文件夹中文名 ↔ 英文路径的映射存在桶根 .folder-map.json：
+   { "avatar/": "头像" }；服务器路径用英文，界面显示中文。
    ============================================================ */
 
 import { $, escapeHtml, formatSize } from '../utils.js';
 import { db } from '../data/client.js';
 import { SUPABASE as CFG } from '../config.js';
+import { open, close } from './modal.js';
 import { toast } from './toast.js';
 
 const SUPABASE = CFG;
+const MAP_FILE = '.folder-map.json';
+const HIDDEN = ['.keep', MAP_FILE];
 
 let items = [];
+let dirMap = {};
 
 function selectedBucket() {
   const sel = $('#server-bucket');
@@ -30,6 +37,28 @@ function bucketUrl(bucket, path) {
   return `${SUPABASE.url}/storage/v1/object/public/${bucket}/${encodeURIComponent(path)}`;
 }
 
+/* ---------- 中文 <-> 英文 映射 ---------- */
+async function loadMap(bucket) {
+  const { data, error } = await db.storage.from(bucket).download(MAP_FILE);
+  if (error || !data) return {};
+  try {
+    return JSON.parse(await data.text()) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveMap(bucket, map) {
+  const body = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
+  await db.storage.from(bucket).upload(MAP_FILE, body, { upsert: true });
+}
+
+/** 目录/文件的界面显示名：优先取中文映射，否则用英文原名 */
+function displayName(relPath) {
+  return dirMap[relPath] || relPath.replace(/\/$/, '');
+}
+
+/* ---------- 列表 ---------- */
 async function refresh() {
   const box = $('#server-list');
   const empty = $('#server-empty');
@@ -39,17 +68,21 @@ async function refresh() {
   const bucket = SUPABASE.buckets[key];
   const pfx = prefix();
 
+  dirMap = await loadMap(bucket);
+
   const { data, error } = await db.storage.from(bucket).list(pfx, { limit: 500 });
   if (error) {
     toast('读取文件夹失败：' + error.message, 'err');
     return;
   }
-  items = data || [];
-  const files = items.filter((o) => !o.name.endsWith('/'));
-  const dirs = items.filter((o) => o.name.endsWith('/'));
+  items = (data || []).filter((o) => !HIDDEN.includes(o.name));
+  /* Supabase 目录条目 id/metadata 为 null，文件条目才有 */
+  const isDirItem = (o) => o.metadata == null || o.id == null;
+  const files = items.filter((o) => !isDirItem(o));
+  const dirs = items.filter((o) => isDirItem(o));
 
   if (summary) {
-    summary.textContent = `${name} · ${files.length} 个文件${dirs.length ? ` · ${dirs.length} 个目录` : ''}`;
+    summary.textContent = `${name} · ${files.length} 个文件${dirs.length ? ` · ${dirs.length} 个文件夹` : ''}`;
   }
 
   if (!items.length) {
@@ -61,31 +94,45 @@ async function refresh() {
 
   box.innerHTML = items
     .map((o) => {
-      const isDir = o.name.endsWith('/');
-      const full = pfx + o.name;
+      const isDir = o.metadata == null || o.id == null;
+      const rel = isDir ? pfx + o.name + '/' : pfx + o.name;
+      const label = escapeHtml(displayName(rel));
       const size = isDir ? '' : formatSize(o.metadata?.size || 0);
       const icon = isDir ? 'fa-folder' : 'fa-file-o';
+      const clickable = isDir ? 'cursor-pointer' : '';
+      const actions = isDir
+        ? `<button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del-dir="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`
+        : `<a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, rel)}" target="_blank" rel="noopener">查看</a>
+           <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(rel)}"><i class="fa fa-trash"></i></button>`;
       return `<div class="flex items-center gap-3 px-5 py-3">
         <i class="fa ${icon} ${isDir ? 'text-amber-400' : 'text-slate-400'}"></i>
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-slate-200 truncate">${escapeHtml(o.name)}</div>
-          <div class="text-[11px] text-slate-500">${escapeHtml(full)}${size ? ` · ${size}` : ''}</div>
+        <div class="flex-1 min-w-0 ${clickable}" ${isDir ? `data-dir="${escapeHtml(rel)}"` : ''}>
+          <div class="text-sm text-slate-200 truncate">${label}</div>
+          <div class="text-[11px] text-slate-500 truncate">${escapeHtml(rel)}${size ? ` · ${size}` : ''}${isDir ? ' · 点击进入' : ''}</div>
         </div>
-        ${isDir ? '' : `
-          <a class="btn-ghost !py-1.5 !px-3 text-xs" href="${bucketUrl(bucket, full)}" target="_blank" rel="noopener">查看</a>
-          <button class="btn-ghost !py-1.5 !px-3 text-xs text-red-300 hover:!bg-red-500/20" data-del="${escapeHtml(full)}"><i class="fa fa-trash"></i></button>`}
+        ${actions}
       </div>`;
     })
     .join('');
 
+  box.querySelectorAll('[data-dir]').forEach((el) => {
+    el.addEventListener('click', () => {
+      $('#server-prefix').value = el.dataset.dir;
+      refresh();
+    });
+  });
   box.querySelectorAll('[data-del]').forEach((btn) => {
     btn.addEventListener('click', () => removeObject(btn.dataset.del));
   });
+  box.querySelectorAll('[data-del-dir]').forEach((btn) => {
+    btn.addEventListener('click', () => removeDir(btn.dataset.delDir));
+  });
 }
 
+/* ---------- 删除文件 ---------- */
 async function removeObject(fullPath) {
   if (!fullPath) return;
-  if (!confirm('确定删除「' + fullPath + '」吗？')) return;
+  if (!confirm('确定删除「' + displayName(fullPath) + '」吗？')) return;
   const bucket = SUPABASE.buckets[selectedBucket().key];
   const { error } = await db.storage.from(bucket).remove([fullPath]);
   if (error) {
@@ -93,6 +140,82 @@ async function removeObject(fullPath) {
     return;
   }
   toast('已删除', 'ok');
+  refresh();
+}
+
+/* ---------- 递归收集目录下所有文件 ---------- */
+async function collectDir(bucket, dirRel) {
+  const { data } = await db.storage.from(bucket).list(dirRel, { limit: 500 });
+  let out = [];
+  for (const o of data || []) {
+    const isDir = o.metadata == null || o.id == null;
+    const full = isDir ? dirRel + o.name + '/' : dirRel + o.name;
+    if (isDir) out = out.concat(await collectDir(bucket, full));
+    else out.push(full); // 递归删除时连占位 .keep 一并清掉，不过滤隐藏文件
+  }
+  return out;
+}
+
+/* ---------- 删除整个文件夹（含内容与映射） ---------- */
+async function removeDir(dirRel) {
+  if (!dirRel) return;
+  if (!confirm('确定删除整个文件夹「' + displayName(dirRel) + '」及其全部内容吗？')) return;
+  const bucket = SUPABASE.buckets[selectedBucket().key];
+  const all = await collectDir(bucket, dirRel);
+  if (all.length) {
+    const { error } = await db.storage.from(bucket).remove(all);
+    if (error) {
+      toast('删除失败：' + error.message, 'err');
+      return;
+    }
+  }
+  const map = await loadMap(bucket);
+  Object.keys(map).forEach((k) => {
+    if (k === dirRel || k.startsWith(dirRel)) delete map[k];
+  });
+  await saveMap(bucket, map);
+  toast('文件夹已删除', 'ok');
+  refresh();
+}
+
+/* ---------- 新建文件夹 ---------- */
+function showErr(msg) {
+  const el = $('#sf-err');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+function clearErr() {
+  const el = $('#sf-err');
+  if (el) { el.textContent = ''; el.classList.add('hidden'); }
+}
+
+async function createFolder() {
+  const cn = ($('#sf-cn').value || '').trim();
+  let en = ($('#sf-en').value || '').trim().toLowerCase();
+  clearErr();
+
+  if (!cn) return showErr('请填写中文显示名');
+  if (en && !/^[a-z0-9_-][a-z0-9_-]*$/.test(en)) {
+    return showErr('英文标识仅限英文小写、数字、下划线或横线');
+  }
+  if (!en) en = 'folder_' + Math.random().toString(36).slice(2, 8);
+
+  const bucket = SUPABASE.buckets[selectedBucket().key];
+  const dirRel = prefix() + en + '/';
+
+  const keep = new Blob([''], { type: 'text/plain' });
+  const { error: ue } = await db.storage.from(bucket).upload(dirRel + '.keep', keep, { upsert: true });
+  if (ue) return showErr('创建失败：' + ue.message);
+
+  const map = await loadMap(bucket);
+  map[dirRel] = cn;
+  await saveMap(bucket, map);
+
+  close('folder-modal');
+  $('#sf-cn').value = '';
+  $('#sf-en').value = '';
+  toast('文件夹「' + cn + '」已创建', 'ok');
   refresh();
 }
 
@@ -126,6 +249,14 @@ export function initServerUI() {
   }
   const refreshBtn = $('#btn-server-refresh');
   if (refreshBtn) refreshBtn.addEventListener('click', refresh);
+
+  const folderBtn = $('#btn-server-folder');
+  if (folderBtn) folderBtn.addEventListener('click', () => { clearErr(); open('folder-modal'); });
+  const cancelSf = $('#cancel-sf');
+  if (cancelSf) cancelSf.addEventListener('click', () => close('folder-modal'));
+  const confirmSf = $('#confirm-sf');
+  if (confirmSf) confirmSf.addEventListener('click', createFolder);
+
   const uploadBtn = $('#btn-server-upload');
   const fileInput = $('#server-file');
   if (uploadBtn && fileInput) {

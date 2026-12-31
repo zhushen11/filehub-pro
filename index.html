@@ -278,14 +278,13 @@
   <!-- ==================== 视图：聊天 ==================== -->
   <div id="view-chat" class="hidden fade-in">
     <h2 class="text-2xl font-bold text-white mb-1">聊天</h2>
-    <p class="text-slate-400 text-sm mb-6">与站内成员交流 · 消息实时同步</p>
-    <div class="glass-card p-5">
-      <div id="chat-messages" class="h-[320px] overflow-y-auto space-y-3 pr-2 mb-4"></div>
-      <div class="flex gap-3">
+    <p class="text-slate-400 text-sm mb-6">与站内成员交流 · 消息实时同步 · 仅保留最新 10 条</p>
+    <div class="glass-card p-4 sm:p-5 flex flex-col" style="height:calc(100vh - 220px); min-height:420px;">
+      <div id="chat-messages" class="chat-messages flex-1 overflow-y-auto space-y-4 pr-2 mb-4"></div>
+      <div class="flex gap-3 items-end">
         <input id="chat-input" class="input-dark flex-1" placeholder="输入消息…" maxlength="500">
         <button id="btn-chat-send" class="btn-primary"><i class="fa fa-paper-plane mr-1"></i>发送</button>
       </div>
-      <p class="text-[11px] text-slate-500 mt-3"><i class="fa fa-info-circle mr-1"></i>聊天记录接口接入中，当前消息仅保存在本机。</p>
     </div>
   </div>
 
@@ -331,8 +330,9 @@
           <label class="text-xs text-slate-400 mb-1 block">目录前缀（可留空）</label>
           <input id="server-prefix" class="input-dark" placeholder="例如 pics/">
         </div>
-        <div class="flex gap-2">
+        <div class="flex gap-2 flex-wrap">
           <button id="btn-server-refresh" class="btn-ghost flex-1"><i class="fa fa-refresh mr-1"></i>刷新</button>
+          <button id="btn-server-folder" class="btn-ghost flex-1"><i class="fa fa-folder-o mr-1"></i>新建文件夹</button>
           <button id="btn-server-upload" class="btn-primary flex-1"><i class="fa fa-upload mr-1"></i>上传到此文件夹</button>
           <input type="file" id="server-file" multiple class="hidden">
         </div>
@@ -449,6 +449,29 @@
       <div class="flex gap-3 pt-1">
         <button id="cancel-au" class="btn-ghost flex-1">取消</button>
         <button id="confirm-au" class="btn-primary flex-1">确认添加</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 新建文件夹弹窗（超管） ==================== -->
+<div id="folder-modal" class="modal-mask">
+  <div class="modal-box fade-in">
+    <h3 class="font-bold text-lg text-white mb-5"><i class="fa fa-folder-o text-indigo-400 mr-2"></i>新建文件夹</h3>
+    <div class="space-y-4">
+      <div>
+        <label class="text-sm text-slate-400">中文显示名</label>
+        <input id="sf-cn" class="input-dark mt-1.5" placeholder="例如：头像">
+      </div>
+      <div>
+        <label class="text-sm text-slate-400">英文标识（服务器路径，留空自动生成）</label>
+        <input id="sf-en" class="input-dark mt-1.5" placeholder="例如：avatar，仅限英文 / 数字 / 下划线 / 横线">
+        <p class="text-[11px] text-slate-500 mt-1.5">服务器里的文件夹名用英文，界面列表显示上面的中文名称。</p>
+      </div>
+      <div id="sf-err" class="hidden text-sm text-red-400 text-center py-1.5 rounded-lg bg-red-500/10"></div>
+      <div class="flex gap-3 pt-1">
+        <button id="cancel-sf" class="btn-ghost flex-1">取消</button>
+        <button id="confirm-sf" class="btn-primary flex-1">创建</button>
       </div>
     </div>
   </div>

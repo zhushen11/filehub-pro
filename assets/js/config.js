@@ -16,7 +16,7 @@ export const SUPABASE = {
   url: 'https://cwkkcmtxxcecrehhhqax.supabase.co',
   // publishable key 可公开；真正的安全边界靠 RLS（见 supabase/init-new.sql）
   key: 'sb_publishable_aNIugzG6ex1wg_MAmmTxkA_F8ND0S_A',
-  tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence', profiles: 'profiles' },
+  tables: { users: 'users', files: 'files', settings: 'settings', logs: 'logs', presence: 'presence', profiles: 'profiles', messages: 'messages' },
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: 'yftop', doc: 'yftxt', icons: 'xttop', pet: 'jbotai' },
   iconFolder: 'pics',
@@ -64,6 +64,7 @@ export const LIMITS = {
   textPreviewChars: 50000,              // 文本预览截断字符数
   storageQuota: 1024 * 1024 * 1024,     // 仪表盘按 1GB 估算占用
   logBuffer: 120,                       // 前端日志环形缓冲
+  chatLimit: 10,                        // 聊天只保留最新 10 条（后端触发器同步淘汰）
   presenceTtlMs: 2 * 60 * 1000          // 在线判定窗口
 };
 

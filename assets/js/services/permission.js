@@ -110,8 +110,10 @@ export function canAccessView(view, session) {
     case 'dashboard':
     case 'privacy':
     case 'settings':
-    case 'admin':
       return isLoggedIn(session);
+    case 'admin':
+      /* 文件管理后台：管理员与超管可见，普通用户隐藏 */
+      return isAdmin(session);
     case 'chat':
       /* 聊天：普通用户与超管可见，管理员不可见 */
       return isLoggedIn(session) && session.role !== ROLE.ADMIN;

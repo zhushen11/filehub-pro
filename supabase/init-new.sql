@@ -386,6 +386,52 @@ insert into public.settings (key, value) values
   ('nav_links', '[]'::jsonb)
 on conflict (key) do nothing;
 
+-- ---------- 15. 聊天消息表（全局只保留最新 10 条，触发器自动淘汰最旧） ----------
+create table if not exists public.messages (
+  id         uuid primary key default gen_random_uuid(),
+  sender     text not null,
+  sender_id  uuid references auth.users (id) on delete cascade,
+  content    text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_created_at_idx on public.messages (created_at desc);
+
+alter table public.messages enable row level security;
+
+drop policy if exists messages_read_auth on public.messages;
+drop policy if exists messages_insert_auth on public.messages;
+drop policy if exists messages_delete_scoped on public.messages;
+
+create policy messages_read_auth on public.messages
+  for select to authenticated using (true);
+create policy messages_insert_auth on public.messages
+  for insert to authenticated with check (sender_id = auth.uid());
+create policy messages_delete_scoped on public.messages
+  for delete to authenticated
+  using (sender_id = auth.uid() or public.is_admin());
+
+grant select, insert, delete on public.messages to authenticated;
+
+-- 插入后只保留最新 10 条，超出的最旧消息自动删除
+create or replace function public.fh_trim_messages()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.messages
+  where id not in (
+    select id from public.messages order by created_at desc, id desc limit 10
+  );
+  return null;
+end;
+$$;
+
+drop trigger if exists trim_messages on public.messages;
+create trigger trim_messages
+after insert on public.messages
+for each row execute function public.fh_trim_messages();
+
+-- 加入 Realtime 发布（其他客户端的新消息实时推送到聊天窗）
+alter publication supabase_realtime add table public.messages;
+
 -- ============================================================
 -- 验收查询：
 --   select display_name, email, role from public.profiles order by created_at;

@@ -1,63 +1,106 @@
 /* ============================================================
-   ui/chatUI.js · 聊天（前端占位）
+   ui/chatUI.js · 聊天界面（微信/QQ 风）
    ------------------------------------------------------------
-   当前消息仅保存在本机；后端 messages 表与实时收发接入后，
-   把 sendMessage 改成落库 + Realtime 订阅即可，界面结构不用动。
+   自己消息靠右、蓝色气泡；他人靠左、灰色气泡；头像取昵称首字。
+   数据收发与实时订阅在 chatService，本层只负责渲染与事件。
    ============================================================ */
 
-import { $, escapeHtml, formatClock } from '../utils.js';
+import { $, escapeHtml } from '../utils.js';
 import { state } from '../core/store.js';
+import * as chatService from '../services/chatService.js';
+import { isAdmin } from '../services/permission.js';
 import { toast } from './toast.js';
 
-/* 本地消息缓冲：{ from: 'me' | 'system', text, time } */
-const messages = [
-  { from: 'system', text: '欢迎来到聊天窗口，消息同步功能接入中。', time: formatClock() }
-];
+const AVATAR_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
 
-function renderChat() {
+function colorOf(name) {
+  let h = 0;
+  for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+function clock(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toTimeString().slice(0, 5);
+}
+
+function isMine(row) {
+  const s = state.session;
+  if (!s) return false;
+  return row.sender_id === s.uid || row.sender === s.username;
+}
+
+function render() {
   const box = $('#chat-messages');
   if (!box) return;
-  box.innerHTML = messages
-    .map((m) => {
-      const mine = m.from === 'me';
-      const align = mine ? 'justify-end' : 'justify-start';
-      const bubble = mine
-        ? 'bg-indigo-500/80 text-white'
-        : 'bg-white/10 text-slate-200';
-      return `<div class="flex ${align}">
-        <div class="max-w-[70%] ${bubble} rounded-2xl px-4 py-2.5">
-          <div class="text-[10px] opacity-70 mb-0.5">${escapeHtml(mine ? state.session?.username || '我' : '系统')} · ${escapeHtml(m.time)}</div>
-          <div class="text-sm whitespace-pre-wrap break-words">${escapeHtml(m.text)}</div>
+  const list = chatService.listMessages();
+
+  if (!list.length) {
+    box.innerHTML = '<div class="chat-empty"><i class="fa fa-comments-o mb-2 block text-2xl opacity-50"></i>还没有消息，来说第一句吧</div>';
+    return;
+  }
+
+  box.innerHTML = list
+    .map((row) => {
+      const mine = isMine(row);
+      const canDelete = mine || isAdmin(state.session);
+      const name = row.sender || '匿名';
+      const avatar = escapeHtml(name.slice(0, 1).toUpperCase());
+      const color = colorOf(name);
+      const del = canDelete && row.id
+        ? `<button class="chat-del" data-del="${escapeHtml(row.id)}"><i class="fa fa-trash-o"></i> 删除</button>`
+        : '';
+      return `<div class="chat-row${mine ? ' mine' : ''}">
+        <div class="chat-avatar" style="background:${color}">${avatar}</div>
+        <div class="chat-main">
+          <div class="chat-meta"><span>${escapeHtml(name)}</span><span>${escapeHtml(clock(row.created_at))}</span></div>
+          <div class="chat-bubble">${escapeHtml(row.content)}</div>
+          ${del}
         </div>
       </div>`;
     })
     .join('');
+
+  box.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await chatService.removeMessage(btn.dataset.del);
+        toast('消息已删除', 'ok');
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+  });
+
   box.scrollTop = box.scrollHeight;
 }
 
-function sendMessage() {
+async function send() {
   const input = $('#chat-input');
   if (!input) return;
-  const text = input.value.trim();
-  if (!text) return;
-  messages.push({ from: 'me', text, time: formatClock() });
-  input.value = '';
-  renderChat();
-  toast('聊天记录接口接入中，消息仅保存在本机', 'info');
+  const text = input.value;
+  if (!text.trim()) return;
+  try {
+    await chatService.send(text);
+    input.value = '';
+  } catch (err) {
+    toast(err.message, 'err');
+  }
 }
 
 export function initChatUI() {
   const sendBtn = $('#btn-chat-send');
   const input = $('#chat-input');
-  if (sendBtn) sendBtn.addEventListener('click', sendMessage);
-  if (input) {
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') sendMessage();
-    });
-  }
-  renderChat();
+  if (sendBtn) sendBtn.addEventListener('click', send);
+  if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+
+  chatService.onChange(render);
+  chatService.subscribe();
+  chatService.pull().then(render).catch(() => render());
 }
 
 export function renderChatView() {
-  renderChat();
+  chatService.pull().then(render).catch(() => render());
 }

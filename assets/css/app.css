@@ -191,3 +191,30 @@ select.input-dark option { background: #1e293b; color: #e2e8f0; }
   box-shadow: 0 0 0 3px rgba(99, 102, 241, .12);
 }
 .auth-pane.is-locked { opacity: .45; pointer-events: none; }
+
+/* ===== 聊天（微信/QQ 风） ===== */
+.chat-messages::-webkit-scrollbar { width: 6px; }
+.chat-messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 6px; }
+.chat-row { display: flex; gap: 10px; }
+.chat-row.mine { flex-direction: row-reverse; }
+.chat-avatar {
+  width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 600; font-size: 15px;
+}
+.chat-main { max-width: 68%; display: flex; flex-direction: column; }
+.chat-row.mine .chat-main { align-items: flex-end; }
+.chat-meta { font-size: 11px; color: #94a3b8; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+.chat-row.mine .chat-meta { flex-direction: row-reverse; }
+.chat-bubble {
+  padding: 9px 13px; border-radius: 14px; font-size: 14px; line-height: 1.5;
+  word-break: break-word; white-space: pre-wrap;
+}
+.chat-row:not(.mine) .chat-bubble { background: rgba(255,255,255,.1); color: #e2e8f0; border-top-left-radius: 4px; }
+.chat-row.mine .chat-bubble { background: rgba(99,102,241,.92); color: #fff; border-top-right-radius: 4px; }
+.chat-del {
+  font-size: 11px; color: #f87171; margin-top: 3px; opacity: 0;
+  transition: opacity .15s; background: none; border: none; cursor: pointer; padding: 0 2px;
+}
+.chat-row:hover .chat-del { opacity: 1; }
+.chat-empty { text-align: center; color: #64748b; padding: 40px 0; font-size: 13px; }
