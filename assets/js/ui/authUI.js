@@ -192,6 +192,9 @@ async function submitPasswordChange() {
 }
 
 export function initAuthUI() {
+  /* 兜底：验证码输入框可输入长度与后端码长对齐（防止旧 HTML 缓存残留 maxlength=6） */
+  ['#reg-code', '#forgot-code'].forEach((sel) => { const el = $(sel); if (el) el.maxLength = AUTH.otpLength; });
+
   $('#btn-login-open').addEventListener('click', () => openAuth('login'));
   $('#btn-reg-open').addEventListener('click', () => openAuth('reg'));
   $('#tab-login').addEventListener('click', () => setTab('login'));

@@ -1839,6 +1839,10 @@ async function submitPasswordChange() {
   }
 }
 function initAuthUI() {
+  ["#reg-code", "#forgot-code"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.maxLength = AUTH.otpLength;
+  });
   $("#btn-login-open").addEventListener("click", () => openAuth("login"));
   $("#btn-reg-open").addEventListener("click", () => openAuth("reg"));
   $("#tab-login").addEventListener("click", () => setTab("login"));
