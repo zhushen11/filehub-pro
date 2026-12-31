@@ -59,13 +59,17 @@ export function renderNav() {
 }
 
 function renderCustomNavs() {
+  const box = $('#custom-navs');
+  if (!box) return;
+  /* 自定义导航外链仅管理员可见可点；普通用户 / 游客不渲染，也点不到 */
+  if (!isAdmin(state.session)) {
+    if (box.innerHTML !== '') { box.innerHTML = ''; lastCustomSignature = ''; }
+    return;
+  }
   const links = [...NAV_PRESET, ...(state.settings.navLinks || [])];
   const signature = links.map((l) => `${l.name}|${l.url}|${l.icon}|${l.target}`).join('~');
   if (signature === lastCustomSignature) return;
   lastCustomSignature = signature;
-
-  const box = $('#custom-navs');
-  if (!box) return;
   box.innerHTML = links
     .map(
       (l, i) => `<div class="nav-item" data-custom-index="${i}" title="${escapeHtml(l.url || '')}">

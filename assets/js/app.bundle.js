@@ -1620,12 +1620,19 @@ function renderNav() {
   renderCustomNavs();
 }
 function renderCustomNavs() {
+  const box = $("#custom-navs");
+  if (!box) return;
+  if (!isAdmin(state.session)) {
+    if (box.innerHTML !== "") {
+      box.innerHTML = "";
+      lastCustomSignature = "";
+    }
+    return;
+  }
   const links = [...NAV_PRESET, ...state.settings.navLinks || []];
   const signature = links.map((l) => `${l.name}|${l.url}|${l.icon}|${l.target}`).join("~");
   if (signature === lastCustomSignature) return;
   lastCustomSignature = signature;
-  const box = $("#custom-navs");
-  if (!box) return;
   box.innerHTML = links.map(
     (l, i) => `<div class="nav-item" data-custom-index="${i}" title="${escapeHtml(l.url || "")}">
         <i class="fa ${escapeHtml(l.icon || "fa-link")}"></i><span>${escapeHtml(l.name || "")}</span>
