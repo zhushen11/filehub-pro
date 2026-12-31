@@ -14,7 +14,7 @@
   bottom: 24px;
   z-index: 60;
   --pet-tilt: 0deg;
-  --pet-size: 128px;
+  --pet-size: 200px;
   pointer-events: none;
 }
 
@@ -30,7 +30,7 @@
 /* ---------------- 角色 ---------------- */
 .pet-body {
   position: relative;
-  width: var(--pet-size);
+  width: calc(var(--pet-size) * 0.62);
   height: calc(var(--pet-size) * 1.36);
   border: 0;
   background: none;
@@ -38,8 +38,8 @@
   cursor: grab;
   pointer-events: auto;
   touch-action: none;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.45));
-  animation: petFloat 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.35));
+  animation: petFloat 3.8s ease-in-out infinite;
   transform: rotate(var(--pet-tilt));
   transition: transform 0.18s ease-out, filter 0.3s;
 }
@@ -60,18 +60,6 @@
   user-select: none;
   pointer-events: none;
   transition: opacity 0.12s linear;
-}
-
-.pet-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  width: 62%;
-  height: 10px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45), transparent 70%);
-  pointer-events: none;
 }
 
 /* 立绘加载失败：显示爪印占位，而不是破图方框 */
@@ -116,7 +104,7 @@
 
 /* ---------------- 情绪 / 状态动效 ---------------- */
 #pet-root[data-mood='happy'] .pet-body {
-  animation: petHop 0.6s ease-out 1, petFloat 3.6s ease-in-out 0.6s infinite;
+  animation: petHop 0.6s ease-out 1, petFloat 3.8s ease-in-out 0.6s infinite;
 }
 
 #pet-root[data-mode='alert'] .pet-body {
@@ -124,21 +112,34 @@
 }
 
 #pet-root[data-mode='sleep'] .pet-body {
-  animation: petFloat 5.5s ease-in-out infinite;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.4)) brightness(0.82) saturate(0.85);
-}
-
-#pet-root[data-mode='sleep'] .pet-shadow {
-  opacity: 0.6;
+  animation: petSleep 5.5s ease-in-out infinite;
+  filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.35)) brightness(0.82) saturate(0.85);
 }
 
 #pet-root[data-online='0'] .pet-body {
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.4)) grayscale(0.35);
+  filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.35)) grayscale(0.35);
+}
+
+/* 被点一下：轻微缩放弹跳，反馈“摸到了” */
+#pet-root.is-poked .pet-body {
+  animation: petPoke 0.32s ease-out 1;
 }
 
 @keyframes petFloat {
-  0%, 100% { transform: translateY(0) rotate(var(--pet-tilt)); }
-  50% { transform: translateY(-7px) rotate(var(--pet-tilt)); }
+  0%, 100% { transform: translateY(0) rotate(var(--pet-tilt)) scale(1, 1); }
+  50% { transform: translateY(-8px) rotate(var(--pet-tilt)) scale(1.015, 0.995); }
+}
+
+@keyframes petSleep {
+  0%, 100% { transform: translateY(2px) rotate(var(--pet-tilt)) scale(1, 1); }
+  50% { transform: translateY(2px) rotate(var(--pet-tilt)) scale(1.01, 0.99); }
+}
+
+@keyframes petPoke {
+  0% { transform: scale(1, 1); }
+  40% { transform: scale(0.94, 1.06); }
+  70% { transform: scale(1.04, 0.96); }
+  100% { transform: scale(1, 1); }
 }
 
 @keyframes petHop {
@@ -584,7 +585,7 @@
   #pet-root {
     right: 14px;
     bottom: 14px;
-    --pet-size: 92px;
+    --pet-size: 132px;
   }
 
   .pet-bubble {

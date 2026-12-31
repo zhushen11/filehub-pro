@@ -107,22 +107,19 @@ var PET = {
   // 无交互多久进入睡眠
   panelRefreshMs: 8e3,
   // 面板打开时的刷新节奏
-  // 透明动画素材（GIF 逐帧循环，全浏览器兼容）；动作表对齐上游 dsh-pet 默认配置
+  // 单张透明立绘（新角色）；呼吸/浮动/弹跳等动态由 CSS 近似实现，无逐帧动作素材
   anim: {
-    idle: "assets/img/pet/idle.gif",
-    // 待机呼吸
-    drag: "assets/img/pet/drag.gif",
-    // 被抓起悬空
-    sleep: "assets/img/pet/sleep.gif",
-    // 睡觉循环
-    clicks: [
-      // 点击回应，随机抽一段
-      "assets/img/pet/click-a.gif",
-      "assets/img/pet/click-b.gif"
-    ],
-    clickHoldMs: 1600,
+    idle: "assets/img/pet/char.png",
+    // 待机主立绘
+    drag: "assets/img/pet/char.png",
+    // 被抓起（同立绘，CSS 倾斜）
+    sleep: "assets/img/pet/char.png",
+    // 睡觉（同立绘，CSS 压暗）
+    clicks: [],
+    // 无点击差分帧，回应走 CSS 弹跳
+    clickHoldMs: 900,
     // 点击回应停留时长
-    fallback: "assets/img/pet/xiaoyu.webp"
+    fallback: "assets/img/pet/char.png"
     // 素材加载失败时的静态立绘
   }
 };
@@ -3370,7 +3367,7 @@ function smallTalk(snap) {
     timeGreeting(),
     "\u6211\u628A\u9CB8\u9C7C\u8033\u6735\u7AD6\u8D77\u6765\u4E86\uFF0C\u6709\u4E8B\u53EB\u6211",
     "\u5C0F\u79D1\u7BA1\u6280\u672F\uFF0C\u6211\u7BA1\u53EF\u7231\uFF0C\u5206\u5DE5\u660E\u786E",
-    "\u53CC\u51FB\u6211\u5C31\u80FD\u770B\u8FD0\u884C\u72B6\u6001\u54E6",
+    "\u957F\u6309\u6211\u5C31\u80FD\u6253\u5F00\u52A9\u624B\u9762\u677F\u54E6",
     "\u60F3\u627E\u6587\u4EF6\u7684\u8BDD\uFF0C\u4E0A\u9762\u6709\u641C\u7D22\u6846",
     "\u521A\u628A\u65E5\u5FD7\u6E05\u5E72\u51C0\uFF0C\u611F\u89C9\u6E05\u723D\u591A\u4E86",
     "\u6211\u5C3E\u5DF4\u4E0A\u7684\u6C34\u73E0\u662F\u521A\u6D17\u7684\uFF0C\u4E0D\u662F\u6F0F\u6C34",
@@ -3469,6 +3466,8 @@ var refreshTimer = null;
 var talkTimer = null;
 var tickTimer = null;
 var dragState = null;
+var longPressTimer = null;
+var longPressed = false;
 var lastLogKey = "";
 var autoScroll = true;
 function loadPos() {
@@ -3637,28 +3636,20 @@ function closePanel() {
 }
 var animEl = null;
 var currentAnim = "";
-var clickTimer = null;
-function animFor(mode) {
-  if (mode === PET_MODE.DRAG) return PET.anim.drag;
-  if (mode === PET_MODE.SLEEP) return PET.anim.sleep;
-  return PET.anim.idle;
-}
+var pokeTimer = null;
 function showAnim(url) {
   if (!animEl || !url) return;
-  if (clickTimer && url === PET.anim.idle) return;
   if (currentAnim === url) return;
   currentAnim = url;
   animEl.src = url;
 }
 function playClick() {
-  if (!animEl || !PET.anim.clicks.length) return;
-  const url = PET.anim.clicks[Math.floor(Math.random() * PET.anim.clicks.length)];
-  showAnim(url);
-  if (clickTimer) clearTimeout(clickTimer);
-  clickTimer = setTimeout(() => {
-    clickTimer = null;
-    showAnim(PET.anim.idle);
-  }, PET.anim.clickHoldMs);
+  if (!root) return;
+  root.classList.remove("is-poked");
+  void root.offsetWidth;
+  root.classList.add("is-poked");
+  if (pokeTimer) clearTimeout(pokeTimer);
+  pokeTimer = setTimeout(() => root.classList.remove("is-poked"), PET.anim.clickHoldMs);
 }
 function bindAnimFallback() {
   if (!animEl) return;
@@ -3667,6 +3658,11 @@ function bindAnimFallback() {
     animEl.dataset.fb = "1";
     animEl.src = PET.anim.fallback;
   });
+}
+function clearLongPress() {
+  if (longPressTimer) clearTimeout(longPressTimer);
+  longPressTimer = null;
+  longPressed = false;
 }
 function bindDrag() {
   petEl.addEventListener("pointerdown", (event) => {
@@ -3679,8 +3675,13 @@ function bindDrag() {
       originTop: rect.top,
       moved: false
     };
+    longPressed = false;
     petEl.setPointerCapture?.(event.pointerId);
     root.classList.add("is-dragging");
+    longPressTimer = setTimeout(() => {
+      longPressed = true;
+      openPanel();
+    }, 500);
   });
   window.addEventListener("pointermove", (event) => {
     if (!dragState) return;
@@ -3688,6 +3689,7 @@ function bindDrag() {
     const dy = event.clientY - dragState.startY;
     if (!dragState.moved && Math.hypot(dx, dy) > 5) {
       dragState.moved = true;
+      clearLongPress();
       engine.dragStart();
       showBubble(null);
     }
@@ -3702,10 +3704,12 @@ function bindDrag() {
     if (!dragState) return;
     const moved = dragState.moved;
     const pos = dragState.pos;
+    const wasLong = longPressed;
     dragState = null;
+    clearLongPress();
     root.classList.remove("is-dragging");
     root.style.setProperty("--pet-tilt", "0deg");
-    if (!moved) {
+    if (!moved && !wasLong) {
       engine.poke();
       if (snapshot) engine.say(pokeTalk(snapshot), 4500);
       return;
@@ -3719,10 +3723,9 @@ function mountPet() {
   if (!root || !PET.enabled) return;
   root.innerHTML = `
     <div class="pet-bubble" id="pet-bubble"></div>
-    <button class="pet-body" id="pet-body" type="button" aria-label="\u684C\u5BA0\u5C0F\u9C7C">
+    <button class="pet-body" id="pet-body" type="button" aria-label="\u684C\u5BA0\u52A9\u624B">
       <span class="pet-badge"></span>
       <img class="pet-img" alt="" draggable="false">
-      <span class="pet-shadow"></span>
     </button>
     <button class="pet-paw" id="pet-paw" type="button" title="\u53EC\u56DE\u684C\u5BA0"><i class="fa fa-paw"></i></button>
     <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
@@ -3751,7 +3754,6 @@ function mountPet() {
     root.dataset.mood = state2.mood;
     if (type === "speech") showBubble(state2.speech);
     else if (type === "poke") playClick();
-    else if (type === "mode") showAnim(animFor(state2.mode));
   });
   bindAnimFallback();
   showAnim(PET.anim.idle);
@@ -3833,7 +3835,7 @@ function mountPet() {
   if (isPetHidden()) root.classList.add("is-hidden");
   refresh2(false);
   setTimeout(() => {
-    if (!engine.state.speech) engine.say("\u6211\u662F\u5C0F\u9C7C\uFF0C\u53CC\u51FB\u6211\u770B\u8FD0\u884C\u72B6\u6001\uFF5E", 6e3);
+    if (!engine.state.speech) engine.say("\u70B9\u6211\u6233\u4E00\u4E0B\uFF0C\u957F\u6309\u6211\u6253\u5F00\u52A9\u624B\u9762\u677F\uFF5E", 6e3);
   }, 1200);
   if (!state.session) {
     setTimeout(() => addAs("\u5C0F\u9C7C", "\u6709\u5BA2\u4EBA\u8DEF\u8FC7\uFF0C\u5C0F\u9C7C\u5728\u95E8\u53E3\u6253\u4E86\u4E2A\u62DB\u547C", "info"), 2600);

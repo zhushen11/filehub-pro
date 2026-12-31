@@ -9,7 +9,7 @@
 import { $, escapeHtml, formatTimestamp, formatClock } from '../utils.js';
 import { PET, STORAGE_KEYS } from '../config.js';
 import { on, state } from '../core/store.js';
-import { createPetEngine, PET_MODE } from './petEngine.js';
+import { createPetEngine } from './petEngine.js';
 import { collect, smallTalk, pokeTalk, logTalk, statusRows, greetTalk, welcomeLine } from './petAssistant.js';
 import * as logService from '../services/logService.js';
 
@@ -35,6 +35,8 @@ let refreshTimer = null;
 let talkTimer = null;
 let tickTimer = null;
 let dragState = null;
+let longPressTimer = null;
+let longPressed = false;
 let lastLogKey = '';
 let autoScroll = true;
 
@@ -241,36 +243,28 @@ function closePanel() {
 }
 
 /* ---------------- 动画素材 ----------------
- * 形象为透明 GIF 逐帧循环：待机/拖拽/睡觉随状态切换；点击回应停留片刻后回待机。
- * 素材加载失败时降级为静态立绘，绝不留破图。
+ * 单张透明立绘：呼吸/浮动/睡眠/弹跳均由 CSS 近似实现；点击回应只加弹跳类，
+ * 不再切换逐帧素材。素材加载失败时降级为静态立绘，绝不留破图。
  */
 let animEl = null;
 let currentAnim = '';
-let clickTimer = null;
-
-function animFor(mode) {
-  if (mode === PET_MODE.DRAG) return PET.anim.drag;
-  if (mode === PET_MODE.SLEEP) return PET.anim.sleep;
-  return PET.anim.idle;
-}
+let pokeTimer = null;
 
 function showAnim(url) {
   if (!animEl || !url) return;
-  if (clickTimer && url === PET.anim.idle) return; // 点击回应停留期间不被待机动画打断
   if (currentAnim === url) return;
   currentAnim = url;
   animEl.src = url;
 }
 
 function playClick() {
-  if (!animEl || !PET.anim.clicks.length) return;
-  const url = PET.anim.clicks[Math.floor(Math.random() * PET.anim.clicks.length)];
-  showAnim(url);
-  if (clickTimer) clearTimeout(clickTimer);
-  clickTimer = setTimeout(() => {
-    clickTimer = null;
-    showAnim(PET.anim.idle);
-  }, PET.anim.clickHoldMs);
+  if (!root) return;
+  root.classList.remove('is-poked');
+  // 强制回流后再加类，保证重复点击也能重新触发弹跳动画
+  void root.offsetWidth;
+  root.classList.add('is-poked');
+  if (pokeTimer) clearTimeout(pokeTimer);
+  pokeTimer = setTimeout(() => root.classList.remove('is-poked'), PET.anim.clickHoldMs);
 }
 
 function bindAnimFallback() {
@@ -283,6 +277,12 @@ function bindAnimFallback() {
 }
 
 /* ---------------- 拖拽 ---------------- */
+function clearLongPress() {
+  if (longPressTimer) clearTimeout(longPressTimer);
+  longPressTimer = null;
+  longPressed = false;
+}
+
 function bindDrag() {
   petEl.addEventListener('pointerdown', (event) => {
     if (event.button !== undefined && event.button !== 0) return;
@@ -294,8 +294,14 @@ function bindDrag() {
       originTop: rect.top,
       moved: false
     };
+    longPressed = false;
     petEl.setPointerCapture?.(event.pointerId);
     root.classList.add('is-dragging');
+    // 长按 500ms 直接打开助手面板（手机上双击不好触发，长按更稳）
+    longPressTimer = setTimeout(() => {
+      longPressed = true;
+      openPanel();
+    }, 500);
   });
 
   window.addEventListener('pointermove', (event) => {
@@ -304,6 +310,7 @@ function bindDrag() {
     const dy = event.clientY - dragState.startY;
     if (!dragState.moved && Math.hypot(dx, dy) > 5) {
       dragState.moved = true;
+      clearLongPress();
       engine.dragStart();
       showBubble(null);
     }
@@ -319,10 +326,12 @@ function bindDrag() {
     if (!dragState) return;
     const moved = dragState.moved;
     const pos = dragState.pos;
+    const wasLong = longPressed;
     dragState = null;
+    clearLongPress();
     root.classList.remove('is-dragging');
     root.style.setProperty('--pet-tilt', '0deg');
-    if (!moved) {
+    if (!moved && !wasLong) {
       engine.poke();
       if (snapshot) engine.say(pokeTalk(snapshot), 4500);
       return;
@@ -339,10 +348,9 @@ export function mountPet() {
 
   root.innerHTML = `
     <div class="pet-bubble" id="pet-bubble"></div>
-    <button class="pet-body" id="pet-body" type="button" aria-label="桌宠小鱼">
+    <button class="pet-body" id="pet-body" type="button" aria-label="桌宠助手">
       <span class="pet-badge"></span>
       <img class="pet-img" alt="" draggable="false">
-      <span class="pet-shadow"></span>
     </button>
     <button class="pet-paw" id="pet-paw" type="button" title="召回桌宠"><i class="fa fa-paw"></i></button>
     <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
@@ -377,7 +385,6 @@ export function mountPet() {
     root.dataset.mood = state.mood;
     if (type === 'speech') showBubble(state.speech);
     else if (type === 'poke') playClick();
-    else if (type === 'mode') showAnim(animFor(state.mode));
   });
 
   bindAnimFallback();
@@ -481,7 +488,7 @@ export function mountPet() {
 
   refresh(false);
   setTimeout(() => {
-    if (!engine.state.speech) engine.say('我是小鱼，双击我看运行状态～', 6000);
+    if (!engine.state.speech) engine.say('点我戳一下，长按我打开助手面板～', 6000);
   }, 1200);
 
   /* 游客第一次到访：只在本地日志里留个脚印，不入库 */

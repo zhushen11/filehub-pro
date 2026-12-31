@@ -17,7 +17,7 @@ assets/
 ├─ css/app.css                 表现层：纯视觉，不含业务状态
 ├─ css/pet.css                 桌宠样式（独立文件，删掉即整体下线）
 ├─ img/icon.svg                图标（原来在 HTML 里内嵌了两份 base64，共 43KB）
-├─ img/pet/xiaoyu.webp         桌宠立绘（透明底，64KB）
+├─ img/pet/char.png            桌宠立绘（透明底单图，呼吸/弹跳由 CSS 实现）
 └─ js/
    ├─ config.js                ① 配置层：地址/常量/类型表/轮询节奏
    ├─ utils.js                 ② 工具层：格式化、转义、校验、异步控制
