@@ -404,7 +404,7 @@ var DICT = [
   [/sms.*not (configured|enabled)/i, "\u77ED\u4FE1\u670D\u52A1\u672A\u914D\u7F6E\uFF1A\u8BF7\u5148\u5728 Supabase \u540E\u53F0\u7ED1\u5B9A\u77ED\u4FE1\u670D\u52A1\u5546"],
   [/email.*(not enabled|disabled)|email provider/i, "\u90AE\u7BB1\u767B\u5F55\u672A\u5F00\u901A\uFF1A\u8BF7\u5728 Supabase \u540E\u53F0\u5F00\u542F Email \u767B\u5F55"],
   [/unsupported provider|provider is not enabled/i, "\u8BE5\u767B\u5F55\u65B9\u5F0F\u672A\u5728 Supabase \u540E\u53F0\u5F00\u542F\uFF08GitHub \u9700\u8981\u5148\u5728 Auth \u2192 Providers \u91CC\u914D\u7F6E\uFF09"],
-  [/rate limit|too many|over_email_send_rate_limit|over_sms_send_rate_limit/i, "\u53D1\u9001\u592A\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5"],
+  [/rate limit|too many|over_email_send_rate_limit|over_sms_send_rate_limit/i, "\u90AE\u4EF6\u53D1\u9001\u8FBE\u5230\u4E0A\u9650\uFF08\u670D\u52A1\u7AEF\u9650\u6D41\uFF09\uFF0C\u8BF7\u9694\u4E00\u4F1A\u513F\u518D\u8BD5\uFF1B\u6301\u7EED\u53D7\u9650\u9700\u5728 Supabase \u540E\u53F0\u914D\u7F6E\u81EA\u5B9A\u4E49 SMTP \u90AE\u7BB1"],
   [/token has expired|invalid.*(otp|token)|otp_expired/i, "\u9A8C\u8BC1\u7801\u9519\u8BEF\u6216\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u83B7\u53D6"],
   [/redirect(_uri| url)?/i, "\u56DE\u8DF3\u5730\u5740\u672A\u6388\u6743\uFF1A\u8BF7\u628A\u672C\u7AD9\u57DF\u540D\u52A0\u5165 Supabase \u7684 Redirect URLs"],
   [/invalid login credentials/i, "\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF"],
@@ -433,6 +433,12 @@ async function currentSession() {
 function onAuthStateChange(handler) {
   const { data } = db.auth.onAuthStateChange((event, session) => handler(event, session));
   return () => data?.subscription?.unsubscribe?.();
+}
+async function signOut() {
+  try {
+    await db.auth.signOut();
+  } catch {
+  }
 }
 async function sendEmailOtp(email) {
   const { error } = await db.auth.signInWithOtp({
@@ -684,6 +690,12 @@ function watchSession() {
     state.avatarCache = { uid: "", dataUrl: "" };
     emit("auth:logout");
   });
+}
+async function logout() {
+  persist(null);
+  state.avatarCache = { uid: "", dataUrl: "" };
+  await signOut();
+  emit("auth:logout");
 }
 async function changePassword(oldPassword, newPassword, confirm2) {
   const session = currentSession2();
@@ -1857,6 +1869,7 @@ function initAuthUI() {
   });
   $("#cancel-pass").addEventListener("click", () => close("pass-modal"));
   $("#confirm-pass").addEventListener("click", submitPasswordChange);
+  $("#btn-logout").addEventListener("click", () => logout());
 }
 
 // assets/js/ui/filesUI.js

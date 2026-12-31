@@ -226,4 +226,6 @@ export function initAuthUI() {
   });
   $('#cancel-pass').addEventListener('click', () => close('pass-modal'));
   $('#confirm-pass').addEventListener('click', submitPasswordChange);
+
+  $('#btn-logout').addEventListener('click', () => authService.logout());
 }

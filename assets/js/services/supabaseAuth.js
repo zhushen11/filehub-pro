@@ -14,7 +14,7 @@ const DICT = [
   [/sms.*not (configured|enabled)/i, '短信服务未配置：请先在 Supabase 后台绑定短信服务商'],
   [/email.*(not enabled|disabled)|email provider/i, '邮箱登录未开通：请在 Supabase 后台开启 Email 登录'],
   [/unsupported provider|provider is not enabled/i, '该登录方式未在 Supabase 后台开启（GitHub 需要先在 Auth → Providers 里配置）'],
-  [/rate limit|too many|over_email_send_rate_limit|over_sms_send_rate_limit/i, '发送太频繁，请稍后再试'],
+  [/rate limit|too many|over_email_send_rate_limit|over_sms_send_rate_limit/i, '邮件发送达到上限（服务端限流），请隔一会儿再试；持续受限需在 Supabase 后台配置自定义 SMTP 邮箱'],
   [/token has expired|invalid.*(otp|token)|otp_expired/i, '验证码错误或已过期，请重新获取'],
   [/redirect(_uri| url)?/i, '回跳地址未授权：请把本站域名加入 Supabase 的 Redirect URLs'],
   [/invalid login credentials/i, '账号或密码错误'],
