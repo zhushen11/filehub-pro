@@ -19,8 +19,7 @@
 }
 
 #pet-root.is-hidden .pet-body,
-#pet-root.is-hidden .pet-bubble,
-#pet-root.is-hidden .pet-gear {
+#pet-root.is-hidden .pet-bubble {
   display: none;
 }
 
@@ -220,35 +219,6 @@
 .pet-bubble-link.is-ghost:hover {
   background: rgba(148, 163, 184, 0.32);
   color: #fff;
-}
-
-/* ---------------- 常驻设置按钮 ---------------- */
-.pet-gear {
-  position: absolute;
-  top: 2px;
-  left: -6px;
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1px solid rgba(129, 140, 248, 0.5);
-  background: rgba(15, 23, 42, 0.9);
-  color: #a5b4fc;
-  font-size: 15px;
-  cursor: pointer;
-  pointer-events: auto;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-}
-
-.pet-gear:hover {
-  color: #fff;
-  border-color: #6366f1;
-}
-
-.pet-gear:active {
-  transform: scale(0.92);
 }
 
 /* ---------------- 召回按钮 ---------------- */

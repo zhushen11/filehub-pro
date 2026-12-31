@@ -109,17 +109,17 @@ var PET = {
   // 面板打开时的刷新节奏
   // 单张透明立绘（新角色）；呼吸/浮动/弹跳等动态由 CSS 近似实现，无逐帧动作素材
   anim: {
-    idle: "assets/img/pet/char.png?v=4.3.6",
+    idle: "assets/img/pet/char.png?v=4.3.7",
     // 待机主立绘
-    drag: "assets/img/pet/char.png?v=4.3.6",
+    drag: "assets/img/pet/char.png?v=4.3.7",
     // 被抓起（同立绘，CSS 倾斜）
-    sleep: "assets/img/pet/char.png?v=4.3.6",
+    sleep: "assets/img/pet/char.png?v=4.3.7",
     // 睡觉（同立绘，CSS 压暗）
     clicks: [],
     // 无点击差分帧，回应走 CSS 弹跳
     clickHoldMs: 900,
     // 点击回应停留时长
-    fallback: "assets/img/pet/char.png?v=4.3.6"
+    fallback: "assets/img/pet/char.png?v=4.3.7"
     // 素材加载失败时的静态立绘
   }
 };
@@ -3727,7 +3727,6 @@ function mountPet() {
       <span class="pet-badge"></span>
       <img class="pet-img" alt="" draggable="false">
     </button>
-    <button class="pet-gear" data-pet="panel" type="button" title="\u52A9\u624B\u9762\u677F" aria-label="\u6253\u5F00\u52A9\u624B\u9762\u677F"><i class="fa fa-cog"></i></button>
     <button class="pet-paw" id="pet-paw" type="button" title="\u53EC\u56DE\u684C\u5BA0"><i class="fa fa-paw"></i></button>
     <div class="pet-panel-wrap" id="pet-panel-wrap">${panelShell()}</div>`;
   petEl = $("#pet-body");
