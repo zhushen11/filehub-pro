@@ -4157,12 +4157,16 @@ async function loadAll() {
   markSynced();
 }
 var syncing = false;
+var logPullTick = 0;
 async function sync() {
   if (syncing) return;
   syncing = true;
   try {
     await loadAll();
-    if (state.session && !state.logs.length) await pull();
+    if (state.session) {
+      logPullTick++;
+      if (state.logs.length === 0 || logPullTick % 4 === 0) await pull();
+    }
     if (state.ui.view === "dashboard") await refreshOnline();
   } catch (err) {
     console.warn("[app] \u540C\u6B65\u5931\u8D25:", err.message);

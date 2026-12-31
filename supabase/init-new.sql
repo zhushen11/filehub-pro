@@ -462,8 +462,9 @@ create trigger trim_logs
 after insert on public.logs
 for each row execute function public.fh_trim_logs();
 
--- 加入 Realtime 发布（其他客户端的新消息实时推送到聊天窗）
+-- 加入 Realtime 发布（其他客户端的新消息实时推送到聊天窗；新日志实时推送到运行日志面板）
 alter publication supabase_realtime add table public.messages;
+alter publication supabase_realtime add table public.logs;
 
 -- ============================================================
 -- 验收查询：

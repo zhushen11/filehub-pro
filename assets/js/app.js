@@ -107,14 +107,19 @@ async function loadAll() {
 }
 
 let syncing = false;
+let logPullTick = 0;
 
 async function sync() {
   if (syncing) return;
   syncing = true;
   try {
     await loadAll();
-    /* 日志表只对登录用户开放（RLS），游客不必白跑一趟 */
-    if (state.session && !state.logs.length) await logService.pull();
+    /* 日志：登录后周期性回拉对齐，作为 realtime 推送断线/漏推的兜底；
+       本地为空时立即拉一次，之后每 4 次同步（约 60s）补拉一次，保证各端看到同一份 */
+    if (state.session) {
+      logPullTick++;
+      if (state.logs.length === 0 || logPullTick % 4 === 0) await logService.pull();
+    }
     if (state.ui.view === 'dashboard') await monitorService.refreshOnline();
   } catch (err) {
     console.warn('[app] 同步失败:', err.message);
