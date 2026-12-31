@@ -12,7 +12,8 @@ var SUPABASE = {
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: "yftop", doc: "yftxt", icons: "xttop", pet: "jbotai" },
   iconFolder: "pics",
-  // 用户头像存 yftop/toxiang/（系统目录，界面备注“用户头像”），文件名用账号 uid
+  // 用户头像存 xttop/toxiang/（系统目录，界面备注“用户头像”），文件名用账号 uid
+  avatarBucketKey: "icons",
   avatarFolder: "toxiang",
   avatarSize: 256,
   // 超管专属「服务器文件夹」面板可见的桶（key 对应 buckets）
@@ -1427,7 +1428,7 @@ function markSynced() {
 }
 
 // assets/js/data/avatarRepo.js
-var BUCKET2 = SUPABASE.buckets.image;
+var BUCKET2 = SUPABASE.buckets[SUPABASE.avatarBucketKey];
 var FOLDER = SUPABASE.avatarFolder;
 function avatarPath(uid) {
   return `${FOLDER}/${uid}.webp`;
@@ -1438,7 +1439,9 @@ function avatarUrl(uid) {
 }
 async function uploadAvatar(uid, blob) {
   countRequest();
-  const { error } = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: true, contentType: "image/webp" });
+  await removeAvatar(uid).catch(() => {
+  });
+  const { error } = await db.storage.from(BUCKET2).upload(avatarPath(uid), blob, { upsert: false, contentType: "image/webp" });
   if (error) throw new Error("\u5934\u50CF\u4E0A\u4F20\u5931\u8D25\uFF1A" + error.message);
 }
 async function removeAvatar(uid) {

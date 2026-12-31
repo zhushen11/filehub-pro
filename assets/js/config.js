@@ -20,7 +20,8 @@ export const SUPABASE = {
   // image=用户图片桶 yftop；doc=用户文档桶 yftxt；icons=系统图标桶 xttop；pet=桌宠素材桶 jbotai
   buckets: { image: 'yftop', doc: 'yftxt', icons: 'xttop', pet: 'jbotai' },
   iconFolder: 'pics',
-  // 用户头像存 yftop/toxiang/（系统目录，界面备注“用户头像”），文件名用账号 uid
+  // 用户头像存 xttop/toxiang/（系统目录，界面备注“用户头像”），文件名用账号 uid
+  avatarBucketKey: 'icons',
   avatarFolder: 'toxiang',
   avatarSize: 256,
   // 超管专属「服务器文件夹」面板可见的桶（key 对应 buckets）

@@ -1,14 +1,14 @@
 /* ============================================================
    data/avatarRepo.js · 用户头像存储
    ------------------------------------------------------------
-   头像统一存 yftop/toxiang/{uid}.webp，公网按此约定路径直读；
-   不建数据库列，换头像 upsert 覆盖同名对象。
+   头像统一存 xttop/toxiang/{uid}.webp，公网按此约定路径直读；
+   不建数据库列，换头像先删旧对象再传新图，不残留多份。
    ============================================================ */
 
 import { db, countRequest } from './client.js';
 import { SUPABASE } from '../config.js';
 
-const BUCKET = SUPABASE.buckets.image;
+const BUCKET = SUPABASE.buckets[SUPABASE.avatarBucketKey];
 const FOLDER = SUPABASE.avatarFolder;
 
 export function avatarPath(uid) {
@@ -21,12 +21,13 @@ export function avatarUrl(uid) {
   return `${SUPABASE.url}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(avatarPath(uid))}`;
 }
 
-/** 上传/覆盖头像（webp Blob） */
+/** 上传新头像：先删除该用户旧头像对象（不存在则忽略），再写入新 webp Blob */
 export async function uploadAvatar(uid, blob) {
   countRequest();
+  await removeAvatar(uid).catch(() => {});
   const { error } = await db.storage
     .from(BUCKET)
-    .upload(avatarPath(uid), blob, { upsert: true, contentType: 'image/webp' });
+    .upload(avatarPath(uid), blob, { upsert: false, contentType: 'image/webp' });
   if (error) throw new Error('头像上传失败：' + error.message);
 }
 

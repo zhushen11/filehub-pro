@@ -2,7 +2,7 @@
    services/avatarService.js · 头像读取、裁剪导出与上传
    ------------------------------------------------------------
    选图 → 裁剪弹窗内拖动/缩放调整 → 按当前裁剪框导出方形 webp
-   → 上传 yftop/toxiang/{uid}.webp。展示层用 avatarUrl(uid) 拼公网地址。
+   → 上传 xttop/toxiang/{uid}.webp。展示层用 avatarUrl(uid) 拼公网地址。
    ============================================================ */
 
 import * as avatarRepo from '../data/avatarRepo.js';
