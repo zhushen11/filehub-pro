@@ -98,7 +98,19 @@ export const PET = {
   talkHoldMs: 6000,      // 一句话停留时长
   talkEveryMs: 45000,      // 待机主动搭话间隔
   sleepAfterMs: 90000,   // 无交互多久进入睡眠
-  panelRefreshMs: 8000   // 面板打开时的刷新节奏
+  panelRefreshMs: 8000,   // 面板打开时的刷新节奏
+  // 透明动画素材（GIF 逐帧循环，全浏览器兼容）；动作表对齐上游 dsh-pet 默认配置
+  anim: {
+    idle: 'assets/img/pet/idle.gif',      // 待机呼吸
+    drag: 'assets/img/pet/drag.gif',      // 被抓起悬空
+    sleep: 'assets/img/pet/sleep.gif',    // 睡觉循环
+    clicks: [                               // 点击回应，随机抽一段
+      'assets/img/pet/click-a.gif',
+      'assets/img/pet/click-b.gif'
+    ],
+    clickHoldMs: 1600,                       // 点击回应停留时长
+    fallback: 'assets/img/pet/xiaoyu.webp' // 素材加载失败时的静态立绘
+  }
 };
 
 /* ---------- 文件类型 ---------- */

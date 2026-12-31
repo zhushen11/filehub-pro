@@ -105,8 +105,26 @@ var PET = {
   // 待机主动搭话间隔
   sleepAfterMs: 9e4,
   // 无交互多久进入睡眠
-  panelRefreshMs: 8e3
+  panelRefreshMs: 8e3,
   // 面板打开时的刷新节奏
+  // 透明动画素材（GIF 逐帧循环，全浏览器兼容）；动作表对齐上游 dsh-pet 默认配置
+  anim: {
+    idle: "assets/img/pet/idle.gif",
+    // 待机呼吸
+    drag: "assets/img/pet/drag.gif",
+    // 被抓起悬空
+    sleep: "assets/img/pet/sleep.gif",
+    // 睡觉循环
+    clicks: [
+      // 点击回应，随机抽一段
+      "assets/img/pet/click-a.gif",
+      "assets/img/pet/click-b.gif"
+    ],
+    clickHoldMs: 1600,
+    // 点击回应停留时长
+    fallback: "assets/img/pet/xiaoyu.webp"
+    // 素材加载失败时的静态立绘
+  }
 };
 var TYPE_EXT = {
   image: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico"],
@@ -3617,19 +3635,38 @@ function closePanel() {
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = null;
 }
-function bindPetImageFallback() {
-  const img = $(".pet-img", root);
-  if (img) {
-    let retried = false;
-    img.addEventListener("error", () => {
-      if (!retried) {
-        retried = true;
-        img.src = "assets/img/pet/xiaoyu.webp?r=" + Date.now();
-        return;
-      }
-      petEl.classList.add("is-broken");
-    });
-  }
+var animEl = null;
+var currentAnim = "";
+var clickTimer = null;
+function animFor(mode) {
+  if (mode === PET_MODE.DRAG) return PET.anim.drag;
+  if (mode === PET_MODE.SLEEP) return PET.anim.sleep;
+  return PET.anim.idle;
+}
+function showAnim(url) {
+  if (!animEl || !url) return;
+  if (clickTimer && url === PET.anim.idle) return;
+  if (currentAnim === url) return;
+  currentAnim = url;
+  animEl.src = url;
+}
+function playClick() {
+  if (!animEl || !PET.anim.clicks.length) return;
+  const url = PET.anim.clicks[Math.floor(Math.random() * PET.anim.clicks.length)];
+  showAnim(url);
+  if (clickTimer) clearTimeout(clickTimer);
+  clickTimer = setTimeout(() => {
+    clickTimer = null;
+    showAnim(PET.anim.idle);
+  }, PET.anim.clickHoldMs);
+}
+function bindAnimFallback() {
+  if (!animEl) return;
+  animEl.addEventListener("error", () => {
+    if (animEl.dataset.fb) return;
+    animEl.dataset.fb = "1";
+    animEl.src = PET.anim.fallback;
+  });
 }
 function bindDrag() {
   petEl.addEventListener("pointerdown", (event) => {
@@ -3684,7 +3721,7 @@ function mountPet() {
     <div class="pet-bubble" id="pet-bubble"></div>
     <button class="pet-body" id="pet-body" type="button" aria-label="\u684C\u5BA0\u5C0F\u9C7C">
       <span class="pet-badge"></span>
-      <img class="pet-img" src="assets/img/pet/xiaoyu.webp" alt="" draggable="false">
+      <img class="pet-img" alt="" draggable="false">
       <span class="pet-shadow"></span>
     </button>
     <button class="pet-paw" id="pet-paw" type="button" title="\u53EC\u56DE\u684C\u5BA0"><i class="fa fa-paw"></i></button>
@@ -3693,6 +3730,7 @@ function mountPet() {
   bubbleEl = $("#pet-bubble");
   pawEl = $("#pet-paw");
   panelEl = $("#pet-panel-wrap");
+  animEl = $(".pet-img", root);
   engine = createPetEngine({ sleepAfterMs: PET.sleepAfterMs });
   const stored = loadPos();
   const place = () => {
@@ -3712,8 +3750,11 @@ function mountPet() {
     root.dataset.mode = state2.mode;
     root.dataset.mood = state2.mood;
     if (type === "speech") showBubble(state2.speech);
+    else if (type === "poke") playClick();
+    else if (type === "mode") showAnim(animFor(state2.mode));
   });
-  bindPetImageFallback();
+  bindAnimFallback();
+  showAnim(PET.anim.idle);
   bindDrag();
   petEl.addEventListener("dblclick", openPanel);
   root.addEventListener("click", (event) => {

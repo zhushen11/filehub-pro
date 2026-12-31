@@ -9,7 +9,7 @@
 import { $, escapeHtml, formatTimestamp, formatClock } from '../utils.js';
 import { PET, STORAGE_KEYS } from '../config.js';
 import { on, state } from '../core/store.js';
-import { createPetEngine } from './petEngine.js';
+import { createPetEngine, PET_MODE } from './petEngine.js';
 import { collect, smallTalk, pokeTalk, logTalk, statusRows, greetTalk, welcomeLine } from './petAssistant.js';
 import * as logService from '../services/logService.js';
 
@@ -240,25 +240,46 @@ function closePanel() {
   refreshTimer = null;
 }
 
-/* ---------------- 素材兜底 ----------------
- * GitHub Pages 偶发 503，一张图没下来就会变成“破图方框”，
- * 这里先带 cache-buster 重试一次，仍失败才降级成爪印占位，绝不留破图。
- * 舞蹈雪碧图同理：拿不到就退回静态立绘 + 蹦跳，不至于整只消失。
+/* ---------------- 动画素材 ----------------
+ * 形象为透明 GIF 逐帧循环：待机/拖拽/睡觉随状态切换；点击回应停留片刻后回待机。
+ * 素材加载失败时降级为静态立绘，绝不留破图。
  */
-function bindPetImageFallback() {
-  const img = $('.pet-img', root);
-  if (img) {
-    let retried = false;
-    img.addEventListener('error', () => {
-      if (!retried) {
-        retried = true;
-        img.src = 'assets/img/pet/xiaoyu.webp?r=' + Date.now();
-        return;
-      }
-      petEl.classList.add('is-broken');
-    });
-  }
+let animEl = null;
+let currentAnim = '';
+let clickTimer = null;
 
+function animFor(mode) {
+  if (mode === PET_MODE.DRAG) return PET.anim.drag;
+  if (mode === PET_MODE.SLEEP) return PET.anim.sleep;
+  return PET.anim.idle;
+}
+
+function showAnim(url) {
+  if (!animEl || !url) return;
+  if (clickTimer && url === PET.anim.idle) return; // 点击回应停留期间不被待机动画打断
+  if (currentAnim === url) return;
+  currentAnim = url;
+  animEl.src = url;
+}
+
+function playClick() {
+  if (!animEl || !PET.anim.clicks.length) return;
+  const url = PET.anim.clicks[Math.floor(Math.random() * PET.anim.clicks.length)];
+  showAnim(url);
+  if (clickTimer) clearTimeout(clickTimer);
+  clickTimer = setTimeout(() => {
+    clickTimer = null;
+    showAnim(PET.anim.idle);
+  }, PET.anim.clickHoldMs);
+}
+
+function bindAnimFallback() {
+  if (!animEl) return;
+  animEl.addEventListener('error', () => {
+    if (animEl.dataset.fb) return;
+    animEl.dataset.fb = '1';
+    animEl.src = PET.anim.fallback;
+  });
 }
 
 /* ---------------- 拖拽 ---------------- */
@@ -320,7 +341,7 @@ export function mountPet() {
     <div class="pet-bubble" id="pet-bubble"></div>
     <button class="pet-body" id="pet-body" type="button" aria-label="桌宠小鱼">
       <span class="pet-badge"></span>
-      <img class="pet-img" src="assets/img/pet/xiaoyu.webp" alt="" draggable="false">
+      <img class="pet-img" alt="" draggable="false">
       <span class="pet-shadow"></span>
     </button>
     <button class="pet-paw" id="pet-paw" type="button" title="召回桌宠"><i class="fa fa-paw"></i></button>
@@ -330,6 +351,7 @@ export function mountPet() {
   bubbleEl = $('#pet-bubble');
   pawEl = $('#pet-paw');
   panelEl = $('#pet-panel-wrap');
+  animEl = $('.pet-img', root);
 
   engine = createPetEngine({ sleepAfterMs: PET.sleepAfterMs });
 
@@ -354,9 +376,12 @@ export function mountPet() {
     root.dataset.mode = state.mode;
     root.dataset.mood = state.mood;
     if (type === 'speech') showBubble(state.speech);
+    else if (type === 'poke') playClick();
+    else if (type === 'mode') showAnim(animFor(state.mode));
   });
 
-  bindPetImageFallback();
+  bindAnimFallback();
+  showAnim(PET.anim.idle);
   bindDrag();
 
   petEl.addEventListener('dblclick', openPanel);
