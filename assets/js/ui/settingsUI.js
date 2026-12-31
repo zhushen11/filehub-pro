@@ -48,9 +48,9 @@ function renderAccount() {
   if (textEl) textEl.textContent = (s.username || '?').slice(0, 1).toUpperCase();
   if (imgEl) {
     const url = avatarService.getAvatarUrl(s.uid);
-    if (!url) { imgEl.classList.add('hidden'); return; }
-    imgEl.onerror = () => imgEl.classList.add('hidden');
-    imgEl.onload = () => imgEl.classList.remove('hidden');
+    if (!url) { imgEl.classList.add('hidden'); textEl && textEl.classList.remove('hidden'); return; }
+    imgEl.onerror = () => { imgEl.classList.add('hidden'); textEl && textEl.classList.remove('hidden'); };
+    imgEl.onload = () => { imgEl.classList.remove('hidden'); textEl && textEl.classList.add('hidden'); };
     imgEl.src = url;
   }
 }
@@ -63,13 +63,16 @@ function renderAvatarPreview() {
   if (!img || !fb) return;
   if (!s?.uid) {
     img.classList.add('hidden');
+    fb.classList.remove('hidden');
     fb.textContent = '?';
     return;
   }
   fb.textContent = (s.username || '?').slice(0, 1).toUpperCase();
-  img.onerror = () => img.classList.add('hidden');
-  img.onload = () => img.classList.remove('hidden');
-  img.src = avatarService.getAvatarUrl(s.uid);
+  const url = avatarService.getAvatarUrl(s.uid);
+  if (!url) { img.classList.add('hidden'); fb.classList.remove('hidden'); return; }
+  img.onerror = () => { img.classList.add('hidden'); fb.classList.remove('hidden'); };
+  img.onload = () => { img.classList.remove('hidden'); fb.classList.add('hidden'); };
+  img.src = url;
 }
 
 /* ---------- 头像裁剪 ---------- */
@@ -176,7 +179,9 @@ async function confirmCrop() {
     });
     await avatarService.uploadBlob(blob, dataUrl);
     const img = $('#avatar-img');
+    const fb = $('#avatar-fallback');
     if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
+    if (fb) fb.classList.add('hidden');
     closeCropModal();
     renderAccount();
     renderAvatarPreview();
@@ -190,8 +195,12 @@ async function confirmCrop() {
 async function clearAvatar() {
   try {
     await avatarService.removeCurrent();
-    const img = $('#avatar-img');
-    if (img) img.classList.add('hidden');
+    // 直接重置三处头像为首字，避免重新拉取已删除对象的缓存图
+    [['#avatar-img', '#avatar-fallback'], ['#settings-avatar-img', '#settings-avatar-text']].forEach(([imgId, textId]) => {
+      const im = $(imgId); const tx = $(textId);
+      if (im) { im.classList.add('hidden'); im.removeAttribute('src'); }
+      if (tx) tx.classList.remove('hidden');
+    });
     emit('avatar:changed', state.session);
     toast('已恢复默认头像', 'ok');
   } catch (err) {

@@ -1520,10 +1520,17 @@ function renderTopAvatar(session) {
   const url = getAvatarUrl(session.uid);
   if (!url) {
     imgEl.classList.add("hidden");
+    textEl.classList.remove("hidden");
     return;
   }
-  imgEl.onerror = () => imgEl.classList.add("hidden");
-  imgEl.onload = () => imgEl.classList.remove("hidden");
+  imgEl.onerror = () => {
+    imgEl.classList.add("hidden");
+    textEl.classList.remove("hidden");
+  };
+  imgEl.onload = () => {
+    imgEl.classList.remove("hidden");
+    textEl.classList.add("hidden");
+  };
   imgEl.src = url;
 }
 function renderNav() {
@@ -2533,10 +2540,17 @@ function renderAccount() {
     const url = getAvatarUrl(s.uid);
     if (!url) {
       imgEl.classList.add("hidden");
+      textEl && textEl.classList.remove("hidden");
       return;
     }
-    imgEl.onerror = () => imgEl.classList.add("hidden");
-    imgEl.onload = () => imgEl.classList.remove("hidden");
+    imgEl.onerror = () => {
+      imgEl.classList.add("hidden");
+      textEl && textEl.classList.remove("hidden");
+    };
+    imgEl.onload = () => {
+      imgEl.classList.remove("hidden");
+      textEl && textEl.classList.add("hidden");
+    };
     imgEl.src = url;
   }
 }
@@ -2547,13 +2561,26 @@ function renderAvatarPreview() {
   if (!img || !fb) return;
   if (!s?.uid) {
     img.classList.add("hidden");
+    fb.classList.remove("hidden");
     fb.textContent = "?";
     return;
   }
   fb.textContent = (s.username || "?").slice(0, 1).toUpperCase();
-  img.onerror = () => img.classList.add("hidden");
-  img.onload = () => img.classList.remove("hidden");
-  img.src = getAvatarUrl(s.uid);
+  const url = getAvatarUrl(s.uid);
+  if (!url) {
+    img.classList.add("hidden");
+    fb.classList.remove("hidden");
+    return;
+  }
+  img.onerror = () => {
+    img.classList.add("hidden");
+    fb.classList.remove("hidden");
+  };
+  img.onload = () => {
+    img.classList.remove("hidden");
+    fb.classList.add("hidden");
+  };
+  img.src = url;
 }
 var crop = { img: null, view: 280, scale: 1, ox: 0, oy: 0, minScale: 1, maxScale: 3, dragging: false };
 function cropClamp() {
@@ -2658,10 +2685,12 @@ async function confirmCrop() {
     });
     await uploadBlob(blob, dataUrl);
     const img = $("#avatar-img");
+    const fb = $("#avatar-fallback");
     if (img) {
       img.src = dataUrl;
       img.classList.remove("hidden");
     }
+    if (fb) fb.classList.add("hidden");
     closeCropModal();
     renderAccount();
     renderAvatarPreview();
@@ -2674,8 +2703,15 @@ async function confirmCrop() {
 async function clearAvatar() {
   try {
     await removeCurrent();
-    const img = $("#avatar-img");
-    if (img) img.classList.add("hidden");
+    [["#avatar-img", "#avatar-fallback"], ["#settings-avatar-img", "#settings-avatar-text"]].forEach(([imgId, textId]) => {
+      const im = $(imgId);
+      const tx = $(textId);
+      if (im) {
+        im.classList.add("hidden");
+        im.removeAttribute("src");
+      }
+      if (tx) tx.classList.remove("hidden");
+    });
     emit("avatar:changed", state.session);
     toast("\u5DF2\u6062\u590D\u9ED8\u8BA4\u5934\u50CF", "ok");
   } catch (err) {

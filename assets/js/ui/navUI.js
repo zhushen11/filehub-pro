@@ -27,10 +27,11 @@ function renderTopAvatar(session) {
   const url = avatarService.getAvatarUrl(session.uid);
   if (!url) {
     imgEl.classList.add('hidden');
+    textEl.classList.remove('hidden');
     return;
   }
-  imgEl.onerror = () => imgEl.classList.add('hidden');
-  imgEl.onload = () => imgEl.classList.remove('hidden');
+  imgEl.onerror = () => { imgEl.classList.add('hidden'); textEl.classList.remove('hidden'); };
+  imgEl.onload = () => { imgEl.classList.remove('hidden'); textEl.classList.add('hidden'); };
   imgEl.src = url;
 }
 
