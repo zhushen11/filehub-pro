@@ -48,7 +48,7 @@ export const AUTH = {
   github: true,         // GitHub OAuth（Supabase Auth）
   methodLabels: { password: '账号密码', phone: '手机号', email: '邮箱', github: 'GitHub' },
   otpCooldownMs: 60 * 1000,      // 重发验证码的冷却时间
-  otpLength: 6,
+  otpLength: 8,
   phoneDefaultRegion: '+86',     // 中国大陆号码，登录时自动补区号
   /* 用户名/手机号不是邮箱，映射到这两个内部域名下（不会真的发信） */
   accountDomain: 'acct.filehub.app',

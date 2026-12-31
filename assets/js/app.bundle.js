@@ -38,7 +38,7 @@ var AUTH = {
   methodLabels: { password: "\u8D26\u53F7\u5BC6\u7801", phone: "\u624B\u673A\u53F7", email: "\u90AE\u7BB1", github: "GitHub" },
   otpCooldownMs: 60 * 1e3,
   // 重发验证码的冷却时间
-  otpLength: 6,
+  otpLength: 8,
   phoneDefaultRegion: "+86",
   // 中国大陆号码，登录时自动补区号
   /* 用户名/手机号不是邮箱，映射到这两个内部域名下（不会真的发信） */

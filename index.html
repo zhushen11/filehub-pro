@@ -6,7 +6,7 @@
 <meta name="description" content="FileHub Pro · 基于 Supabase 的轻量文件管理平台">
 <title>FileHub Pro</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
-<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.17">
+<link rel="preload" as="image" href="assets/img/pet/char.png?v=4.4.18">
 <!-- 第三方依赖：优先用仓库内置副本（assets/vendor），失败再回退 CDN。
      内置的原因：国内网络访问 cdn.tailwindcss.com / cdn.jsdelivr.net 常被墙或超时，
      一旦 SDK 没下来，整个模块图会断，页面直接白屏。 -->
@@ -55,9 +55,9 @@
     document.head.appendChild(retry);
   })();
 </script>
-<link rel="stylesheet" href="assets/css/app.css?v=4.4.17" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/app.css?v=4.4.18" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
-<link rel="stylesheet" href="assets/css/pet.css?v=4.4.17" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
+<link rel="stylesheet" href="assets/css/pet.css?v=4.4.18" onerror="this.onerror=null;this.dataset.n=(+this.dataset.n||0)+1;if(+this.dataset.n<3){const l=this;setTimeout(()=>{l.href=l.href.split('?')[0]+'?r='+Date.now()},600)}"
 >
 </head>
 <body>
@@ -380,7 +380,7 @@
 </main>
 
 <footer class="max-w-7xl mx-auto px-4 pb-8 text-center text-xs text-slate-600">
-  FileHub Pro v4.4.17 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
+  FileHub Pro v4.4.18 · 分层架构版 · Supabase 数据库 · 可部署到 GitHub Pages
 </footer>
 
 <!-- ==================== 登录/注册弹窗 ==================== -->
@@ -411,7 +411,7 @@
         <div><label class="text-sm text-slate-400">用户名（昵称，3-20 位中文 / 拼音 / 数字）</label><input id="reg-user" class="input-dark mt-1.5" placeholder="设置用户名"></div>
         <div><label class="text-sm text-slate-400">QQ 邮箱（用于接收验证码、后续找回账号密码）</label><input id="reg-email" type="email" class="input-dark mt-1.5" placeholder="example@qq.com"></div>
         <div class="flex gap-2 items-end">
-          <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="reg-code" inputmode="numeric" maxlength="6" class="input-dark mt-1.5" placeholder="6 位验证码"></div>
+          <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="reg-code" inputmode="numeric" maxlength="8" class="input-dark mt-1.5" placeholder="8 位验证码"></div>
           <button id="btn-reg-email-send" class="btn-ghost !py-3 px-4 whitespace-nowrap" type="button">获取验证码</button>
         </div>
         <div><label class="text-sm text-slate-400">设置密码（6 位以上，数字和字母）</label><input id="reg-pass" type="password" class="input-dark mt-1.5" placeholder="设置密码"></div>
@@ -504,7 +504,7 @@
     <div class="space-y-4">
       <div><label class="text-sm text-slate-400">注册邮箱（QQ 邮箱）</label><input id="forgot-email" type="email" class="input-dark mt-1.5" placeholder="example@qq.com"></div>
       <div class="flex gap-2 items-end">
-        <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="forgot-code" inputmode="numeric" maxlength="6" class="input-dark mt-1.5" placeholder="6 位验证码"></div>
+        <div class="flex-1"><label class="text-sm text-slate-400">邮箱验证码</label><input id="forgot-code" inputmode="numeric" maxlength="8" class="input-dark mt-1.5" placeholder="8 位验证码"></div>
         <button id="btn-forgot-send" class="btn-ghost !py-3 px-4 whitespace-nowrap" type="button">获取验证码</button>
       </div>
       <div><label class="text-sm text-slate-400">新密码（6 位以上，数字和字母）</label><input id="forgot-pass-1" type="password" class="input-dark mt-1.5" placeholder="设置新密码"></div>
@@ -595,6 +595,6 @@
   })();
 </script>
 <!-- 首屏只加载一个打包产物：45 个模块合成 1 个请求，弱网/Pages 偶发 503 下也不会半路断链 -->
-<script type="module" src="assets/js/app.bundle.js?v=4.4.17"></script>
+<script type="module" src="assets/js/app.bundle.js?v=4.4.18"></script>
 </body>
 </html>
