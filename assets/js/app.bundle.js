@@ -538,9 +538,24 @@ async function updateRole(uid, role) {
   return true;
 }
 async function updateOwnDisplayName(uid, displayName2) {
-  if (!uid) return;
+  if (!uid) throw new Error("\u8D26\u53F7\u4E0D\u5B58\u5728");
   const { error } = await db.from(T.profiles).update({ display_name: displayName2 }).eq("id", uid);
-  if (error) console.warn("[profileRepo] \u6635\u79F0\u5199\u5165\u5931\u8D25:", error.message);
+  if (error) throw new Error("\u6635\u79F0\u5199\u5165\u5931\u8D25\uFF1A" + String(error.message || ""));
+}
+async function deleteSelfFresh() {
+  try {
+    const { error } = await db.rpc("fh_delete_self_fresh", {});
+    if (error) {
+      const msg = String(error.message || "");
+      if (/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) return false;
+      console.warn("[profileRepo] \u6E05\u7406\u534A\u6210\u54C1\u53F7\u5931\u8D25:", msg);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("[profileRepo] \u6E05\u7406\u534A\u6210\u54C1\u53F7\u5F02\u5E38:", err.message);
+    return false;
+  }
 }
 async function createAdmin(name, password) {
   const email = toAccountEmail(name);
@@ -690,11 +705,34 @@ async function registerWithEmailCode(email, code, nickname, password) {
       });
       throw new Error("\u8BE5\u90AE\u7BB1\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55");
     }
-    await updatePassword(pass).catch(() => {
-    });
+    const cleanupFresh = async () => {
+      await deleteSelfFresh().catch(() => {
+      });
+      await signOut().catch(() => {
+      });
+    };
+    const retry = async (fn) => {
+      try {
+        return await fn();
+      } catch (err) {
+        await new Promise((r) => setTimeout(r, 300));
+        return await fn();
+      }
+    };
+    try {
+      await retry(() => updatePassword(pass));
+    } catch (err) {
+      await cleanupFresh();
+      throw new Error("\u6CE8\u518C\u672A\u5B8C\u6210\uFF08\u5BC6\u7801\u672A\u5199\u5165\uFF09\uFF0C\u8BF7\u91CD\u65B0\u83B7\u53D6\u9A8C\u8BC1\u7801\u540E\u91CD\u8BD5");
+    }
+    try {
+      await retry(() => updateOwnDisplayName(user.id, nick));
+    } catch (err) {
+      await cleanupFresh();
+      throw new Error("\u6CE8\u518C\u672A\u5B8C\u6210\uFF08\u6635\u79F0\u672A\u5199\u5165\uFF09\uFF0C\u8BF7\u91CD\u65B0\u83B7\u53D6\u9A8C\u8BC1\u7801\u540E\u91CD\u8BD5");
+    }
     await updateUserMetadata({ user_name: nick }).catch(() => {
     });
-    await updateOwnDisplayName(user.id, nick);
   }
   return adopt(sbSession, "email");
 }

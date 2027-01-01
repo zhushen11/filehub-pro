@@ -95,11 +95,28 @@ export async function updateRole(uid, role) {
   return true;
 }
 
-/** 本人：更新自己的昵称（角色保持不变，RLS 校验 my_role） */
+/** 本人：更新自己的昵称（角色保持不变，RLS 校验 my_role）；失败抛错供上层判定 */
 export async function updateOwnDisplayName(uid, displayName) {
-  if (!uid) return;
+  if (!uid) throw new Error('账号不存在');
   const { error } = await db.from(T.profiles).update({ display_name: displayName }).eq('id', uid);
-  if (error) console.warn('[profileRepo] 昵称写入失败:', error.message);
+  if (error) throw new Error('昵称写入失败：' + String(error.message || ''));
+}
+
+/** 注册补写失败：删除刚创建的半成品新号（后端限 10 分钟内本人；函数未部署时兜底放行） */
+export async function deleteSelfFresh() {
+  try {
+    const { error } = await db.rpc('fh_delete_self_fresh', {});
+    if (error) {
+      const msg = String(error.message || '');
+      if (/could not find the function|does not exist|schema cache|function .* not found/i.test(msg)) return false;
+      console.warn('[profileRepo] 清理半成品号失败:', msg);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[profileRepo] 清理半成品号异常:', err.message);
+    return false;
+  }
 }
 
 /** 超管：新建管理员账号（security definer 函数代建 auth 用户） */

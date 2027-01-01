@@ -225,6 +225,24 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from public.profiles where display_name = trim(coalesce(p_name, '')));
 $$;
 
+-- 注册补写失败：清理刚建的半成品号（仅本人、10 分钟内创建；老账号删不掉）
+create or replace function public.fh_delete_self_fresh()
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  created timestamptz;
+begin
+  if uid is null then raise exception '未登录'; end if;
+  select created_at into created from auth.users where id = uid;
+  if created is null then return; end if;
+  if created < now() - interval '10 minutes' then
+    raise exception '该账号已注册，不能自动删除';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
 -- ---------- 11. 管理 RPC ----------
 create or replace function public.fh_admin_create_user(p_name text, p_password text, p_email text default null)
 returns uuid
@@ -314,9 +332,11 @@ revoke all on function public.fh_register(text, text, text) from anon, public;
 revoke all on function public.fh_admin_create_user(text, text, text) from anon, public;
 revoke all on function public.fh_admin_set_password(uuid, text)  from anon, public;
 revoke all on function public.fh_admin_delete_user(uuid)         from anon, public;
+revoke all on function public.fh_delete_self_fresh()            from anon, public;
 grant execute on function public.fh_register(text, text, text) to anon, authenticated;
 grant execute on function public.fh_email_exists(text) to anon, authenticated;
 grant execute on function public.fh_name_exists(text) to anon, authenticated;
+grant execute on function public.fh_delete_self_fresh()         to authenticated;
 grant execute on function public.fh_admin_create_user(text, text, text) to authenticated;
 grant execute on function public.fh_admin_set_password(uuid, text)  to authenticated;
 grant execute on function public.fh_admin_delete_user(uuid)         to authenticated;

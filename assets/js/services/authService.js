@@ -224,11 +224,32 @@ export async function registerWithEmailCode(email, code, nickname, password) {
       await supabaseAuth.signOut().catch(() => {});
       throw new Error('该邮箱已注册，请直接登录');
     }
-    /* 给新账号设置 Supabase 密码，使后续可走账号密码登录 */
-    await supabaseAuth.updatePassword(pass).catch(() => {});
-    /* 昵称写进元数据 + profiles 档案，避免建档时退回邮箱前缀 */
+
+    /* 新号：补写密码 / 昵称。关键步骤失败就清理刚建的半成品号并登出，
+       不留「昵称=邮箱前缀、无密码」的脏号。 */
+    const cleanupFresh = async () => {
+      await profileRepo.deleteSelfFresh().catch(() => {});
+      await supabaseAuth.signOut().catch(() => {});
+    };
+    const retry = async (fn) => {
+      try { return await fn(); }
+      catch (err) { await new Promise((r) => setTimeout(r, 300)); return await fn(); }
+    };
+
+    try {
+      await retry(() => supabaseAuth.updatePassword(pass));
+    } catch (err) {
+      await cleanupFresh();
+      throw new Error('注册未完成（密码未写入），请重新获取验证码后重试');
+    }
+    try {
+      await retry(() => profileRepo.updateOwnDisplayName(user.id, nick));
+    } catch (err) {
+      await cleanupFresh();
+      throw new Error('注册未完成（昵称未写入），请重新获取验证码后重试');
+    }
+    /* 昵称写进元数据是辅助项，失败不阻断登录 */
     await supabaseAuth.updateUserMetadata({ user_name: nick }).catch(() => {});
-    await profileRepo.updateOwnDisplayName(user.id, nick);
   }
   return adopt(sbSession, 'email');
 }
